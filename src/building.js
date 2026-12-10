@@ -28,7 +28,9 @@ export function building(k, M, cfg) {
     const P = (a, b, y0, y1, mat, th, off = 0, extra) => pane(axis, at, a, b, lv.y + y0, lv.y + y1, mat, th, off, { ...extra, ...lv.o });
     if (o.type === 'window' || o.type === 'slider') {
       P(o.a, o.b, o.head - fr, o.head, M.alu, 0.08);
-      P(o.a, o.b, o.sill, o.sill + fr, M.alu, 0.08);
+      // Au sol, le rail forme un seuil qui dépasse du revêtement (carrelage à 5 ou 6 cm) : à la même hauteur que
+      // lui, les deux surfaces se disputaient l'affichage et le rail apparaissait haché.
+      P(o.a, o.b, o.sill, o.sill + (o.sill < 0.1 ? 0.08 : fr), M.alu, 0.08);
       P(o.a, o.a + fr, o.sill, o.head, M.alu, 0.08);
       P(o.b - fr, o.b, o.sill, o.head, M.alu, 0.08);
     }
