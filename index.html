@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visite 3D de la parcelle 1A</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="Visite 3D : trois bâtiments à toit-terrasse sur trois plateformes en gradins, piscine à débordement au milieu, lagon au sud"></canvas>
+<aside class="panel" id="panel">
+  <h1>Visite 3D de la parcelle 1A</h1>
+  <p class="sub">Esquisse de principe. La pente et le relief autour sont des hypothèses en attendant un relevé.</p>
+  <section class="group"><h2>Survoler</h2><div class="views" id="orbit"></div></section>
+  <section class="group"><h2>Se promener à pied</h2><div class="views" id="walk"></div></section>
+  <section class="group">
+    <h2>Affichage</h2>
+    <label for="roofs"><input type="checkbox" id="roofs" checked> Toits et rooftops</label>
+    <label for="labels"><input type="checkbox" id="labels" checked> Noms</label>
+    <label for="dims"><input type="checkbox" id="dims"> Surfaces et repères (m², quadrillage de 1 m)</label>
+    <label for="hour">Heure <input type="range" id="hour" min="6.5" max="18" step="0.25" value="10"> <output id="hourOut" for="hour">10 h 00</output></label>
+  </section>
+</aside>
+<p class="hint"><span id="hint"></span></p>
+<div id="fail"><p>La 3D ne peut pas s'afficher dans ce navigateur (WebGL indisponible). Essayez un autre navigateur ou un autre appareil.</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
