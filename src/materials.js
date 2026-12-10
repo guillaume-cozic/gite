@@ -1,71 +1,12 @@
 import * as B from '@babylonjs/core';
 import { rnd } from './config.js';
 
-// Textures dessinées à la volée sur un canvas : aucun fichier image à charger.
-function canvasTexture(scene, size, draw) {
-  const t = new B.DynamicTexture('tex', { width: size, height: size }, scene, true);
-  draw(t.getContext(), size);
-  t.update();
-  t.anisotropicFilteringLevel = 8;
-  return t;
-}
+// Matériaux physiques (PBR) : textures photographiques sous licence libre CC0 (Poly Haven, ambientCG),
+// rangées dans public/assets/tex/<nom>/ : diff = couleur, nor = relief, arm = occlusion / rugosité / métal.
+export const ASSETS = import.meta.env.BASE_URL + 'assets/';
 
-function speckle(g, s, base, colors, count, r = 2) {
-  g.fillStyle = base;
-  g.fillRect(0, 0, s, s);
-  for (let i = 0; i < count; i++) {
-    g.globalAlpha = 0.2 + 0.5 * rnd();
-    g.fillStyle = colors[i % colors.length];
-    g.fillRect(rnd() * s, rnd() * s, r * (0.6 + rnd()), r * (0.6 + rnd()));
-  }
-  g.globalAlpha = 1;
-}
-
-const draw = {
-  grass: (g, s) => speckle(g, s, '#6FA83E', ['#5C9433', '#86BC4C', '#7BB045', '#94C65A', '#547F2E'], 9000, 3),
-  lawn: (g, s) => speckle(g, s, '#7FBB4A', ['#72AE40', '#8FCA58', '#86C150'], 7000, 2),
-  plaster: (g, s) => speckle(g, s, '#F3EFE6', ['#EAE5DA', '#FAF7F0', '#EFEADF'], 2500, 3),
-  concrete: (g, s) => speckle(g, s, '#D9D5CB', ['#CEC9BE', '#E3DFD6', '#C6C1B6'], 4000, 2),
-  gravel: (g, s) => speckle(g, s, '#CFC6B2', ['#B9AF9A', '#E0D8C6', '#A89E8A', '#D8CFBB'], 12000, 2),
-  asphalt: (g, s) => speckle(g, s, '#8C918F', ['#7C8280', '#9CA19F', '#737876'], 9000, 2),
-  leaf: (g, s) => speckle(g, s, '#3C7A3E', ['#2F6B35', '#4C8C48', '#356F3A', '#5A9A50'], 9000, 4),
-  stone: (g, s) => {
-    speckle(g, s, '#8E887C', ['#7C766A', '#A09A8E', '#6E685E'], 5000, 3);
-    g.strokeStyle = 'rgba(40,36,30,0.55)';
-    g.lineWidth = 3;
-    const rows = 6;
-    for (let r = 0; r < rows; r++) {
-      const y = (r * s) / rows;
-      g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke();
-      const n = 3 + (r % 2);
-      for (let c = 0; c < n; c++) {
-        const x = ((c + (r % 2) * 0.5 + 0.15 * rnd()) * s) / n;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + s / rows); g.stroke();
-      }
-    }
-  },
-  planks: (base, dark) => (g, s) => {
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = base[i % base.length];
-      g.fillRect(0, (i * s) / n, s, s / n);
-      g.fillStyle = dark;
-      g.fillRect(0, (i * s) / n, s, 2);
-      g.globalAlpha = 0.12;
-      for (let k = 0; k < 14; k++) g.fillRect(rnd() * s, (i * s) / n + rnd() * (s / n), 40 + rnd() * 90, 1);
-      g.globalAlpha = 1;
-    }
-  },
-  tiles: (base, joint, n) => (g, s) => {
-    speckle(g, s, base, [joint], 600, 2);
-    g.strokeStyle = joint;
-    g.lineWidth = 3;
-    for (let i = 0; i <= n; i++) {
-      g.beginPath(); g.moveTo((i * s) / n, 0); g.lineTo((i * s) / n, s); g.stroke();
-      g.beginPath(); g.moveTo(0, (i * s) / n); g.lineTo(s, (i * s) / n); g.stroke();
-    }
-  },
-};
+// Les couleurs sont écrites comme à l'écran (sRGB) ; le moteur physique calcule en lumière linéaire.
+const hex = (h) => B.Color3.FromHexString(h).toLinearSpace();
 
 // Carte de normales pour l'eau : somme de sinus à fréquences entières, donc raccord parfait en répétition.
 function waterNormals(scene, size = 256) {
@@ -89,95 +30,185 @@ function waterNormals(scene, size = 256) {
   }
   const image = new ImageData(data, size, size);
   // Une texture par matériau d'eau : chacune a sa propre échelle et son propre défilement.
-  return () => canvasTexture(scene, size, (g) => g.putImageData(image, 0, 0));
+  return () => {
+    const t = new B.DynamicTexture('waves', { width: size, height: size }, scene, true);
+    t.getContext().putImageData(image, 0, 0);
+    t.update();
+    t.anisotropicFilteringLevel = 8;
+    return t;
+  };
 }
 
 export function createMaterials(scene) {
-  const mk = (name, o = {}) => {
-    const m = new B.StandardMaterial(name, scene);
-    m.diffuseColor = B.Color3.FromHexString(o.color || '#FFFFFF');
-    const sp = o.spec || 0;
-    m.specularColor = new B.Color3(sp, sp, sp);
-    m.specularPower = o.power || 48;
-    if (o.draw) {
-      m.diffuseTexture = canvasTexture(scene, o.size || 512, o.draw);
-      m.metadata = { tile: o.tile || 2 };
+  const tex = (path, ang) => {
+    const t = new B.Texture(ASSETS + 'tex/' + path, scene);
+    t.anisotropicFilteringLevel = 8;
+    if (ang) t.wAng = ang;
+    return t;
+  };
+
+  // Matière photographique. tile = mètres par répétition ; tint = multiplicateur de couleur [r, v, b].
+  // color : dossier d'une variante de couleur adoucie (peinture, béton clair) qui garde le relief de « dir ».
+  const photo = (name, dir, tile, o = {}) => {
+    const m = new B.PBRMaterial(name, scene);
+    m.albedoTexture = tex((o.color || dir) + '/diff.jpg', o.ang);
+    m.bumpTexture = tex(dir + '/nor.jpg', o.ang);
+    m.bumpTexture.level = o.bump ?? 1;
+    if (o.arm !== false) {
+      m.metallicTexture = tex(dir + '/arm.jpg', o.ang);
+      m.useAmbientOcclusionFromMetallicTextureRed = true;
+      m.useRoughnessFromMetallicTextureGreen = true;
+      m.useMetallnessFromMetallicTextureBlue = false;
+      m.ambientTextureStrength = o.ao ?? 1;
     }
+    m.metallic = 0;
+    m.roughness = o.rough ?? 1;
+    if (o.tint) m.albedoColor = new B.Color3(o.tint[0], o.tint[1], o.tint[2]);
+    m.metadata = { tile, grain: !!o.grain };
+    return m;
+  };
+
+  // Matière unie : peinture, laque, métal, tissu.
+  const plain = (name, color, o = {}) => {
+    const m = new B.PBRMaterial(name, scene);
+    m.albedoColor = hex(color);
+    m.metallic = o.metal ?? 0;
+    m.roughness = o.rough ?? 0.8;
     if (o.alpha !== undefined) m.alpha = o.alpha;
-    if (o.emissive) m.emissiveColor = B.Color3.FromHexString(o.emissive);
-    if (o.unlit) m.disableLighting = true;
+    if (o.emissive) {
+      m.emissiveColor = hex(o.emissive);
+      m.emissiveIntensity = o.glow ?? 1;
+    }
+    if (o.coat) {
+      // Vernis de carrosserie : une couche brillante par-dessus la peinture.
+      m.clearCoat.isEnabled = true;
+      m.clearCoat.intensity = 1;
+      m.clearCoat.roughness = 0.06;
+    }
+    return m;
+  };
+
+  // Feuillage découpé : la transparence de l'image dessine le contour des feuilles.
+  const cutout = (name, file, o = {}) => {
+    const m = new B.PBRMaterial(name, scene);
+    m.albedoTexture = tex(file);
+    m.albedoTexture.hasAlpha = true;
+    m.useAlphaFromAlbedoTexture = true;
+    m.transparencyMode = B.PBRMaterial.PBRMATERIAL_ALPHATEST;
+    m.alphaCutOff = o.cut ?? 0.4;
+    m.backFaceCulling = false;
+    m.metallic = 0;
+    m.roughness = o.rough ?? 0.62;
+    if (o.tint) m.albedoColor = new B.Color3(o.tint[0], o.tint[1], o.tint[2]);
     return m;
   };
 
   const makeBump = waterNormals(scene);
-  const water = (name, color, alpha, scale) => {
-    const m = mk(name, { color, alpha, spec: 0.85, power: 180 });
+  // Eau : surface lisse qui reflète le ciel, rides animées. tile = mètres par répétition des rides.
+  const water = (name, color, o = {}) => {
+    const m = new B.PBRMaterial(name, scene);
+    m.albedoColor = hex(color);
+    m.metallic = 0;
+    m.roughness = o.rough ?? 0.07;
+    m.indexOfRefraction = 1.33;
+    if (o.alpha !== undefined) m.alpha = o.alpha;
     m.bumpTexture = makeBump();
-    m.bumpTexture.uScale = scale;
-    m.bumpTexture.vScale = scale;
-    m.bumpTexture.level = 0.9;
+    m.bumpTexture.level = o.level ?? 0.5;
+    if (o.scale) {
+      m.bumpTexture.uScale = o.scale;
+      m.bumpTexture.vScale = o.scale;
+    }
+    m.enableSpecularAntiAliasing = true;
+    if (o.tile) m.metadata = { tile: o.tile };
     return m;
   };
 
   const M = {
-    grass: mk('grass', { draw: draw.grass, tile: 7 }),
-    lawn: mk('lawn', { draw: draw.lawn, tile: 4 }),
-    stone: mk('stone', { draw: draw.stone, tile: 2.4 }),
-    plaster: mk('plaster', { draw: draw.plaster, tile: 3 }),
-    concrete: mk('concrete', { draw: draw.concrete, tile: 3 }),
-    gravel: mk('gravel', { draw: draw.gravel, tile: 2.5 }),
-    asphalt: mk('asphalt', { draw: draw.asphalt, tile: 3 }),
-    leaf: mk('leaf', { draw: draw.leaf, tile: 1.5 }),
-    deck: mk('deck', { draw: draw.planks(['#B98F5E', '#B0865A', '#C29968', '#A98255'], '#7A5A38'), tile: 1.2 }),
-    floor: mk('floor', { draw: draw.tiles('#E6DFD0', '#CFC7B6', 2), tile: 1.2, spec: 0.15 }),
-    poolTile: mk('poolTile', { draw: draw.tiles('#8FD3E0', '#6FBACB', 8), tile: 1.6 }),
-    coping: mk('coping', { color: '#E9E4D8' }),
-    wood: mk('wood', { color: '#8A6540' }),
-    woodLight: mk('woodLight', { color: '#C9A77A' }),
-    steel: mk('steel', { color: '#3A4644', spec: 0.3 }),
-    alu: mk('alu', { color: '#2E3836', spec: 0.3 }),
-    white: mk('white', { color: '#F6F5F1', spec: 0.2 }),
-    lacquer: mk('lacquer', { color: '#E8ECEB', spec: 0.35 }),
-    worktop: mk('worktop', { color: '#4A4F4E', spec: 0.4 }),
-    black: mk('black', { color: '#1E2423', spec: 0.5 }),
-    inox: mk('inox', { color: '#B8BFC0', spec: 0.6 }),
-    linen: mk('linen', { color: '#F4F0E8' }),
-    fabric: mk('fabric', { color: '#D8CDBB' }),
-    fabricOut: mk('fabricOut', { color: '#ECE7DC' }),
-    teal: mk('teal', { color: '#2F8F9B' }),
-    terracotta: mk('terracotta', { color: '#C2673D' }),
-    rug: mk('rug', { color: '#C9B79A' }),
-    trunk: mk('trunk', { color: '#7A6248' }),
-    palm: mk('palm', { color: '#4E9A46' }),
-    sand: mk('sand', { color: '#E8DDB8' }),
-    carRed: mk('carRed', { color: '#B8431F', spec: 0.6 }),
-    carWhite: mk('carWhite', { color: '#E9EDEE', spec: 0.6 }),
-    tyre: mk('tyre', { color: '#222625' }),
-    lamp: mk('lamp', { color: '#FFF3C4', emissive: '#FFE9A0' }),
-    houseA: mk('houseA', { color: '#E08A3C' }),
-    houseB: mk('houseB', { color: '#EDE6D6' }),
-    houseC: mk('houseC', { color: '#9FB7C4' }),
-    roofTin: mk('roofTin', { color: '#8E9A9C', spec: 0.3 }),
-    glass: mk('glass', { color: '#BFE3EC', alpha: 0.28, spec: 0.9, power: 128 }),
-    glassRail: mk('glassRail', { color: '#CDEBF1', alpha: 0.22, spec: 0.9, power: 128 }),
-    glassCar: mk('glassCar', { color: '#22323A', spec: 0.8, power: 96 }),
-    mirror: mk('mirror', { color: '#C9DADF', spec: 1, power: 256 }),
-    cloud: mk('cloud', { color: '#FFFFFF', emissive: '#FFFFFF', unlit: true, alpha: 0.9 }),
-    foam: mk('foam', { color: '#F4FAFA', emissive: '#C8D4D4' }),
-    pool: water('pool', '#2FB6D6', 0.72, 5),
-    river: water('river', '#4E9DB0', 0.9, 2),
-    lagoon: water('lagoon', '#1F97AA', 1, 260),
-    ocean: water('ocean', '#1B57A3', 1, 200),
+    // Sols et maçonneries
+    grass: photo('grass', 'leafy_grass', 5, { tint: [0.6, 1.02, 0.62] }),
+    lawn: photo('lawn', 'lawn', 2, { tint: [1.25, 1.2, 1.1] }),
+    stone: photo('stone', 'stone_wall', 2),
+    plaster: photo('plaster', 'painted_plaster_wall', 2.4, { color: 'plaster', bump: 0.55, ao: 0.25, rough: 0.95 }),
+    concrete: photo('concrete', 'brushed_concrete', 2.5, { color: 'concrete', bump: 0.5, ao: 0.4 }),
+    gravel: photo('gravel', 'gravel_floor_02', 2, { tint: [1.25, 1.2, 1.15] }),
+    asphalt: photo('asphalt', 'gravel_floor_02', 2, { tint: [0.52, 0.56, 0.6] }),
+    coping: photo('coping', 'brushed_concrete', 2.5, { color: 'coping', bump: 0.35, ao: 0.3 }),
+    deck: photo('deck', 'brown_planks_03', 1.25, { color: 'deck', grain: true }),
+    floor: photo('floor', 'interior_tiles', 1.9, { color: 'floor', ang: Math.PI / 4, rough: 0.7, ao: 0.6 }),
+    poolTile: photo('poolTile', 'pool_tiles', 1.1, { rough: 0.6 }),
+    leaf: photo('leaf', 'hedge', 1.3, { arm: false, rough: 0.7, tint: [1.15, 1.15, 1.1] }),
+    // Bois
+    wood: photo('wood', 'oak_veneer_01', 1.8, { tint: [0.62, 0.62, 0.62], grain: true, rough: 0.9 }),
+    woodLight: photo('woodLight', 'oak_veneer_01', 1.8, { tint: [1.45, 1.6, 1.75], grain: true, rough: 0.85 }),
+    trunk: photo('trunk', 'bark_brown_02', 1, { tint: [1.5, 1.45, 1.4] }),
+    palmTrunk: photo('palmTrunk', 'palm_tree_bark', 1.3, { tint: [0.75, 0.72, 0.68] }),
+    // Végétation découpée
+    frond: cutout('frond', 'foliage/frond.png', { cut: 0.3, tint: [1.5, 1.45, 1.35] }),
+    leafCard: cutout('leafCard', 'foliage/leaves.png', { cut: 0.45, tint: [1.2, 1.2, 1.15] }),
+    // Métaux, laques, plans de travail
+    steel: plain('steel', '#3A4644', { rough: 0.45, metal: 0.3 }),
+    alu: plain('alu', '#2E3836', { rough: 0.4, metal: 0.35 }),
+    white: plain('white', '#F6F5F1', { rough: 0.45 }),
+    lacquer: plain('lacquer', '#E8ECEB', { rough: 0.22 }),
+    worktop: plain('worktop', '#4A4F4E', { rough: 0.25 }),
+    black: plain('black', '#1E2423', { rough: 0.3 }),
+    inox: plain('inox', '#C6CBCB', { rough: 0.3, metal: 1 }),
+    // Tissus et accessoires
+    linen: plain('linen', '#F4F0E8', { rough: 0.95 }),
+    fabric: plain('fabric', '#D8CDBB', { rough: 0.95 }),
+    fabricOut: plain('fabricOut', '#ECE7DC', { rough: 0.9 }),
+    teal: plain('teal', '#2F8F9B', { rough: 0.85 }),
+    terracotta: plain('terracotta', '#C2673D', { rough: 0.8 }),
+    rug: plain('rug', '#C9B79A', { rough: 1 }),
+    sand: plain('sand', '#E8DDB8', { rough: 1 }),
+    // Voitures
+    carRed: plain('carRed', '#B8431F', { rough: 0.45, metal: 0.35, coat: true }),
+    carWhite: plain('carWhite', '#E9EDEE', { rough: 0.45, metal: 0.1, coat: true }),
+    tyre: plain('tyre', '#222625', { rough: 0.9 }),
+    lamp: plain('lamp', '#FFF3C4', { emissive: '#FFE9A0', glow: 1.6 }),
+    // Maisons voisines
+    houseA: plain('houseA', '#E08A3C', { rough: 0.9 }),
+    houseB: plain('houseB', '#EDE6D6', { rough: 0.9 }),
+    houseC: plain('houseC', '#9FB7C4', { rough: 0.9 }),
+    roofTin: plain('roofTin', '#8E9A9C', { rough: 0.5, metal: 0.7 }),
+    // Verres et miroirs : ils reflètent le ciel
+    glass: plain('glass', '#16282B', { alpha: 0.12, rough: 0.02 }),
+    glassRail: plain('glassRail', '#1B3034', { alpha: 0.09, rough: 0.02 }),
+    glassCar: plain('glassCar', '#22323A', { rough: 0.06 }),
+    mirror: plain('mirror', '#E6EEF0', { rough: 0.03, metal: 1 }),
+    foam: plain('foam', '#F4FAFA', { rough: 1 }),
+    // Eaux
+    pool: water('pool', '#4CC4DA', { alpha: 0.5, rough: 0.03, level: 1.1, tile: 1.7 }),
+    river: water('river', '#2C5F5C', { alpha: 0.82, rough: 0.05, level: 0.9, scale: 1.5 }),
+    lagoon: water('lagoon', '#128296', { rough: 0.06, level: 0.5, scale: 2400 }),
+    ocean: water('ocean', '#256A96', { rough: 0.08, level: 0.6, scale: 900 }),
   };
-  M.cloud.backFaceCulling = false;
+  // Nuances à grande échelle sur l'herbe et le gravier : une seconde texture, d'une période sans rapport avec la
+  // première, casse la répétition que l'œil repère vite depuis le ciel.
+  const nuance = (m, period, strength) => {
+    const t = tex('detail.png');
+    t.uScale = t.vScale = m.metadata.tile / period;
+    m.detailMap.texture = t;
+    m.detailMap.isEnabled = true;
+    m.detailMap.diffuseBlendLevel = strength;
+    m.detailMap.bumpLevel = 0;
+    m.detailMap.roughnessBlendLevel = 0;
+  };
+  nuance(M.grass, 43, 0.75);
+  nuance(M.lawn, 17, 0.6);
+  nuance(M.gravel, 23, 0.35);
+
+  // Les haies et les arbustes reçoivent en plus des bouquets de feuilles découpées (voir Kit).
+  M.leaf.metadata.cardMat = M.leafCard;
 
   // L'eau bouge : on fait glisser les cartes de normales.
   const moving = [M.pool, M.river, M.lagoon, M.ocean];
   scene.onBeforeRenderObservable.add(() => {
     const dt = scene.getEngine().getDeltaTime() / 1000;
     moving.forEach((m, i) => {
-      m.bumpTexture.uOffset += dt * 0.012 * (i + 1);
-      m.bumpTexture.vOffset += dt * 0.008;
+      const s = m.bumpTexture.uScale;
+      m.bumpTexture.uOffset += dt * 0.02 * (i + 1) * Math.min(1, s / 4 + 0.25);
+      m.bumpTexture.vOffset += dt * 0.014;
     });
   });
   return M;

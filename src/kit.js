@@ -2,11 +2,51 @@ import * as B from '@babylonjs/core';
 
 // Petite boîte à outils de modélisation : on pose des volumes simples, puis finalize() les fusionne
 // par groupe et par matériau pour que la scène reste fluide malgré des milliers de pièces.
+// Tirage pseudo-aléatoire propre au feuillage : il ne décale pas celui du paysage (config.rnd).
+function mulberry(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Ajoute un carré (bouquet de feuilles) : centre c, demi-axes ax et ay, normale d'éclairage n.
+function quad(g, c, ax, ay, n, flip) {
+  const base = g.positions.length / 3;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    g.positions.push(c[0] + sx * ax[0] + sy * ay[0], c[1] + sx * ax[1] + sy * ay[1], c[2] + sx * ax[2] + sy * ay[2]);
+    g.normals.push(n[0], n[1], n[2]);
+  }
+  g.uvs.push(...(flip ? [1, 0, 0, 0, 0, 1, 1, 1] : [0, 0, 1, 0, 1, 1, 0, 1]));
+  g.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+const norm = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// Carré orienté selon la direction dir (à peu près), tourné au hasard dans son plan.
+export function leafQuad(g, rand, c, dir, size, n) {
+  const d = norm([dir[0] + (rand() - 0.5) * 0.9, dir[1] + (rand() - 0.5) * 0.9, dir[2] + (rand() - 0.5) * 0.9]);
+  let ax = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  let ay = cross(d, ax);
+  const a = rand() * 6.2832, ca = Math.cos(a), sa = Math.sin(a), h = size / 2;
+  const bx = [ax[0] * ca + ay[0] * sa, ax[1] * ca + ay[1] * sa, ax[2] * ca + ay[2] * sa];
+  const by = [ay[0] * ca - ax[0] * sa, ay[1] * ca - ax[1] * sa, ay[2] * ca - ax[2] * sa];
+  quad(g, c, bx.map((v) => v * h), by.map((v) => v * h * (0.8 + 0.4 * rand())), n, rand() < 0.5);
+}
+
 export class Kit {
   constructor(scene) {
     this.scene = scene;
     this.items = [];
+    this.props = []; // modèles 3D à poser une fois chargés (voir props.js)
     this.n = 0;
+    this.rand = mulberry(20261);
   }
 
   _reg(mesh, mat, o = {}) {
@@ -24,17 +64,84 @@ export class Kit {
     return mesh;
   }
 
-  // Boîte centrée. Les matériaux texturés portent metadata.tile (mètres par répétition).
+  // Boîte centrée. Les matériaux texturés portent metadata.tile (mètres par répétition) : la texture garde
+  // sa taille réelle sur chaque face, quelles que soient les dimensions de la boîte.
   box(w, h, d, x, y, z, mat, o) {
-    const opt = { width: w, height: h, depth: d };
+    const m = B.MeshBuilder.CreateBox('b' + this.n++, { width: w, height: h, depth: d }, this.scene);
     const t = mat.metadata && mat.metadata.tile;
     if (t) {
-      const f = (a, b) => new B.Vector4(0, 0, a / t, b / t);
-      opt.faceUV = [f(w, h), f(w, h), f(d, h), f(d, h), f(w, d), f(w, d)];
+      // Le moteur numérote les faces ±z, ±x, ±y ; sur les faces ±x, ses axes u et v sont couchés (u suit la hauteur) :
+      // on les redresse pour que les assises de pierre et les lames restent horizontales.
+      const uv = m.getVerticesData(B.VertexBuffer.UVKind);
+      const size = [[w, h, false], [w, h, false], [d, h, true], [d, h, true], [d, w, false], [d, w, false]];
+      for (let f = 0; f < 6; f++) {
+        const [du, dv, lying] = size[f];
+        // Bois : le fil (axe v de la texture) suit la plus grande dimension de la face.
+        const turn = mat.metadata.grain && du > dv;
+        for (let i = f * 8; i < f * 8 + 8; i += 2) {
+          const u = (lying ? uv[i + 1] : uv[i]) * (du / t), v = (lying ? uv[i] : uv[i + 1]) * (dv / t);
+          uv[i] = turn ? v : u;
+          uv[i + 1] = turn ? u : v;
+        }
+      }
+      m.setVerticesData(B.VertexBuffer.UVKind, uv);
     }
-    const m = B.MeshBuilder.CreateBox('b' + this.n++, opt, this.scene);
     m.position.set(x, y, z);
+    if (mat.metadata && mat.metadata.cardMat && h > 0.3) this._hedgeCards(w, h, d, x, y, z, mat.metadata.cardMat, o);
     return this._reg(m, mat, o);
+  }
+
+  // Maillage libre : { positions, indices, normals, uvs }, fusionné comme le reste.
+  mesh(g, mat, o) {
+    const m = new B.Mesh('m' + this.n++, this.scene);
+    const vd = new B.VertexData();
+    vd.positions = g.positions;
+    vd.indices = g.indices;
+    vd.normals = g.normals;
+    vd.uvs = g.uvs;
+    vd.applyToMesh(m);
+    return this._reg(m, mat, o);
+  }
+
+  // Modèle 3D à poser (table, plante en pot…) : chargé plus tard, sans bloquer l'affichage.
+  prop(model, x, y, z, o = {}) {
+    this.props.push({ model, x, y, z, rot: o.rot || 0, s: o.s || 1, group: o.group || 'site' });
+  }
+
+  // Bouquets de feuilles découpées sur une haie taillée : le dessus et les quatre faces.
+  _hedgeCards(w, h, d, x, y, z, cardMat, o = {}) {
+    const g = { positions: [], indices: [], normals: [], uvs: [] }, r = this.rand;
+    const faces = [
+      [[0, 1, 0], w, d, (a, b) => [a, h / 2, b]],
+      [[0, 0, 1], w, h, (a, b) => [a, b, d / 2]],
+      [[0, 0, -1], w, h, (a, b) => [a, b, -d / 2]],
+      [[1, 0, 0], d, h, (a, b) => [w / 2, b, a]],
+      [[-1, 0, 0], d, h, (a, b) => [-w / 2, b, a]],
+    ];
+    for (const [nrm, fa, fb, at] of faces) {
+      const count = Math.round(fa * fb * 7);
+      const light = norm([nrm[0], nrm[1] + 0.6, nrm[2]]);
+      for (let i = 0; i < count; i++) {
+        const p = at((r() - 0.5) * fa, (r() - 0.5) * fb * 0.94);
+        const out = 0.02 + r() * 0.07;
+        leafQuad(g, r, [x + p[0] + nrm[0] * out, y + p[1] + nrm[1] * out, z + p[2] + nrm[2] * out], nrm, 0.3 + r() * 0.16, light);
+      }
+    }
+    if (g.indices.length) this.mesh(g, cardMat, { group: o.group });
+  }
+
+  // Bouquets de feuilles autour d'un arbuste (ellipsoïde de rayons rx, ry, rz).
+  _bushCards(x, y, z, rx, ry, rz, cardMat, o = {}) {
+    const g = { positions: [], indices: [], normals: [], uvs: [] }, r = this.rand;
+    const size = Math.min(0.5, Math.max(0.24, 0.85 * Math.min(rx, ry, rz)));
+    const count = Math.max(14, Math.min(90, Math.round((4.2 * (rx * ry + rx * rz + ry * rz)) / (size * size * 0.4))));
+    for (let i = 0; i < count; i++) {
+      const cy = -0.35 + 1.35 * r(), a = r() * 6.2832, cr = Math.sqrt(Math.max(0, 1 - cy * cy));
+      const dir = [cr * Math.cos(a), cy, cr * Math.sin(a)];
+      const k = 0.9 + 0.16 * r();
+      leafQuad(g, r, [x + dir[0] * rx * k, y + dir[1] * ry * k, z + dir[2] * rz * k], dir, size * (0.8 + 0.4 * r()), norm([dir[0], dir[1] + 0.35, dir[2]]));
+    }
+    this.mesh(g, cardMat, { group: o.group });
   }
 
   // Boîte donnée par ses deux coins opposés.
@@ -55,6 +162,21 @@ export class Kit {
   sphere(d, x, y, z, mat, o = {}) {
     const m = B.MeshBuilder.CreateSphere('s' + this.n++, { diameter: d, segments: o.seg || 8 }, this.scene);
     m.position.set(x, y, z);
+    const t = mat.metadata && mat.metadata.tile;
+    if (t) {
+      // Texture à l'échelle : répétée selon le tour et la hauteur réels de la boule.
+      const sc = o.scale || [1, 1, 1], uv = m.getVerticesData(B.VertexBuffer.UVKind);
+      const ku = (Math.PI * d * Math.max(sc[0], sc[2])) / t, kv = (1.57 * d * sc[1]) / t;
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] *= ku;
+        uv[i + 1] *= kv;
+      }
+      m.setVerticesData(B.VertexBuffer.UVKind, uv);
+    }
+    if (mat.metadata && mat.metadata.cardMat) {
+      const sc = o.scale || [1, 1, 1];
+      this._bushCards(x, y, z, (d / 2) * sc[0], (d / 2) * sc[1], (d / 2) * sc[2], mat.metadata.cardMat, o);
+    }
     return this._reg(m, mat, o);
   }
 

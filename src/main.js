@@ -3,6 +3,8 @@ import { BUILDINGS, POOL, PARCEL, southH } from './config.js';
 import { Kit } from './kit.js';
 import { createMaterials } from './materials.js';
 import { buildLandscape } from './landscape.js';
+import { createSky } from './sky.js';
+import { loadProps } from './props.js';
 import { buildSite } from './site.js';
 import { building } from './building.js';
 
@@ -29,37 +31,38 @@ try {
 const V3 = B.Vector3;
 const scene = new B.Scene(engine);
 scene.useRightHandedSystem = true; // x = est, y = haut, z = sud (lagon)
-scene.clearColor = B.Color4.FromHexString('#BFE0F2FF');
 scene.fogMode = B.Scene.FOGMODE_LINEAR;
 scene.fogStart = 900;
 scene.fogEnd = 6500;
-scene.fogColor = B.Color3.FromHexString('#CFE6F3');
 scene.collisionsEnabled = true;
 scene.gravity = new V3(0, -0.45, 0);
 
-// --- Lumière : ciel diffus + soleil qui porte les ombres ---
-const hemi = new B.HemisphericLight('hemi', new V3(0, 1, 0), scene);
-hemi.groundColor = B.Color3.FromHexString('#7C8F6A');
+// --- Lumière : le ciel photographique éclaire de toutes parts, le soleil porte les ombres ---
+const sky = createSky(scene);
 const sun = new B.DirectionalLight('sun', new V3(-0.4, -0.8, 0.4), scene);
-const shadows = new B.ShadowGenerator(2048, sun);
-shadows.usePercentageCloserFiltering = true;
+// Ombres en cascade : quatre cartes d'ombre, fines près de l'œil et plus larges au loin.
+const shadows = new B.CascadedShadowGenerator(2048, sun);
+shadows.numCascades = 4;
+shadows.lambda = 0.85;
+shadows.cascadeBlendPercentage = 0.06;
+shadows.stabilizeCascades = true;
 shadows.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-shadows.bias = 0.0015;
-shadows.normalBias = 0.02;
-sun.shadowMinZ = 1;
-sun.shadowMaxZ = 500;
+shadows.bias = 0.004;
+shadows.normalBias = 0.012;
+shadows.darkness = 0;
 
 // --- Scène ---
 const M = createMaterials(scene);
 const k = new Kit(scene);
-const land = buildLandscape(scene, k, M);
+const land = buildLandscape(scene, k, M, shadows);
 buildSite(k, M);
 const anchors = {};
 for (const b of BUILDINGS) anchors[b.id] = building(k, M, b);
 const groups = k.finalize(shadows);
-(groups.sky || []).forEach((m) => { m.applyFog = false; m.receiveShadows = false; });
 
 // Heure du jour : le soleil va de l'est à l'ouest en passant par le nord (hémisphère sud, tracé indicatif).
+// Intensités réglées sur le panorama du ciel : le soleil apporte environ trois fois la lumière du ciel.
+const SUN = 3.1, AMBIENT = 1.35, EXPOSURE = 1.15;
 function setHour(h) {
   const t = ((h - 6) / 12) * Math.PI;
   const elev = Math.max(0.08, Math.sin(t)) * 1.25;
@@ -67,13 +70,18 @@ function setHour(h) {
   sun.position = dir.scale(220);
   sun.direction = dir.scale(-1);
   const low = 1 - Math.min(1, Math.sin(t) / 0.5); // 1 au lever et au coucher, 0 en journée
-  sun.intensity = 0.75 - 0.3 * low;
-  sun.diffuse = B.Color3.Lerp(B.Color3.FromHexString('#FFF6E4'), B.Color3.FromHexString('#FFB877'), low);
-  hemi.intensity = 0.62 - 0.2 * low;
-  land.skyMat.emissiveColor = B.Color3.Lerp(new B.Color3(1, 1, 1), B.Color3.FromHexString('#FFD2A6'), low * 0.8);
+  sun.intensity = SUN * (1 - 0.5 * low);
+  sun.diffuse = B.Color3.Lerp(new B.Color3(1, 0.96, 0.9), new B.Color3(1, 0.62, 0.34), low);
+  sun.specular = sun.diffuse;
+  scene.environmentIntensity = AMBIENT * (1 - 0.3 * low);
+  sky.setSun(dir, low, 1.25 - 0.25 * low);
+  // Comme un appareil photo, l'exposition s'ouvre quand la lumière baisse.
+  scene.imageProcessingConfiguration.exposure = EXPOSURE * (1 + 0.45 * low);
 }
 
 // --- Étiquettes ---
+// Le rendu photographique (courbe de tons) assombrit les blancs : les étiquettes sont éclaircies d'autant.
+const LABEL_GAIN = 1.5;
 const labels = [];
 function label(text, p) {
   const tex = new B.DynamicTexture('label', { width: 512, height: 128 }, scene, true);
@@ -93,6 +101,7 @@ function label(text, p) {
   tex.update();
   const m = new B.StandardMaterial('labelMat', scene);
   m.diffuseTexture = tex;
+  tex.level = LABEL_GAIN;
   m.emissiveColor = new B.Color3(1, 1, 1);
   m.disableLighting = true;
   m.useAlphaFromDiffuseTexture = true;
@@ -137,6 +146,7 @@ function dimLabel(lines, p, roof, min = 1.1, max = 3.2) {
   tex.update();
   const m = new B.StandardMaterial('dimMat', scene);
   m.diffuseTexture = tex;
+  tex.level = LABEL_GAIN;
   m.emissiveColor = new B.Color3(1, 1, 1);
   m.disableLighting = true;
   m.backFaceCulling = false;
@@ -240,6 +250,63 @@ walk.keysUp = [90, 87, 38];
 walk.keysDown = [83, 40];
 walk.keysLeft = [81, 65, 37];
 walk.keysRight = [68, 39];
+
+// --- Rendu : occlusion ambiante dans les angles, tons photographiques, léger halo, anticrénelage ---
+const cameras = [orbit, walk];
+const HALF = B.Constants.TEXTURETYPE_HALF_FLOAT; // la lumière est calculée en haute dynamique jusqu'au bout
+// L'adresse peut forcer le choix des effets coûteux : …/?effets=1 (toujours) ou …/?effets=0 (jamais).
+const wanted = new URLSearchParams(location.search).get('effets');
+let ssao = null;
+if (wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
+  // Tampon de géométrie classique (true) : le mode « pré-passe » du moteur dérègle les étiquettes transparentes.
+  ssao = new B.SSAO2RenderingPipeline('ssao', scene, { ssaoRatio: 0.5, blurRatio: 1 }, cameras, true, HALF);
+  ssao.radius = 1.3;
+  ssao.totalStrength = 1.15;
+  ssao.base = 0;
+  ssao.samples = 16;
+  ssao.maxZ = 160;
+  ssao.minZAspect = 0.4;
+  ssao.expensiveBlur = true;
+  ssao.textureSamples = 4;
+}
+const pipe = new B.DefaultRenderingPipeline('rendu', true, scene, cameras);
+pipe.samples = 4;
+pipe.fxaaEnabled = true;
+pipe.bloomEnabled = true;
+pipe.bloomThreshold = 0.9;
+pipe.bloomWeight = 0.16;
+pipe.bloomKernel = 48;
+pipe.bloomScale = 0.5;
+pipe.imageProcessingEnabled = true;
+const tones = scene.imageProcessingConfiguration;
+tones.toneMappingEnabled = true;
+tones.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
+tones.exposure = EXPOSURE;
+tones.contrast = 1.08;
+
+// Les ombres en cascade couvrent ce que la caméra regarde : près en marche, plus loin en survol.
+scene.onBeforeRenderObservable.add(() => {
+  const far = scene.activeCamera === walk ? 140 : Math.min(900, Math.max(160, orbit.radius * 2.4));
+  if (Math.abs(far - shadows.shadowMaxZ) > far * 0.08) shadows.shadowMaxZ = far;
+});
+
+// Carte graphique trop lente : on retire l'occlusion ambiante, l'effet le plus coûteux, pour garder une visite fluide.
+const dropSsao = () => {
+  if (!ssao) return;
+  ssao.dispose(true); // détache l'effet des caméras et libère son tampon de géométrie
+  scene.postProcessRenderPipelineManager.removePipeline('ssao'); // sinon le moteur interroge encore l'effet détruit
+  ssao = null;
+};
+if (wanted === null) {
+  let slow = 0;
+  const timer = setInterval(() => {
+    if (!ssao) return clearInterval(timer);
+    if (document.hidden || performance.now() < 8000) return;
+    slow = engine.getFps() < 20 ? slow + 1 : 0;
+    if (slow >= 4) dropSsao();
+  }, 1500);
+}
+if (import.meta.env.DEV) window.__dropSsao = dropSsao; // pour vérifier le repli à la main
 
 const ORBIT = [
   { id: 'ensemble', name: "Vue d'ensemble", pos: [38, 30, -50], tgt: [-4, 0, 6] },
@@ -401,7 +468,11 @@ scene.onBeforeRenderObservable.add(() => {
 });
 
 // --- Regard à la souris en mode marche : un clic dans la scène capture le pointeur, Échap le libère ---
-const locked = () => document.pointerLockElement === canvas;
+// Déclarée en fonction, donc utilisable dès le chargement : une adresse directe vers une vue à pied (…/#roofC)
+// appelle goWalk() plus haut dans ce fichier, avant cette ligne.
+function locked() {
+  return document.pointerLockElement === canvas;
+}
 function walkHint() {
   $('hint').textContent = locked()
     ? 'Bougez la souris pour regarder · flèches ou ZQSD pour marcher · Maj pour courir · Échap pour libérer la souris'
@@ -436,5 +507,11 @@ window.addEventListener('blur', () => { walk.speed = PACE; });
 scene.onBeforeRenderObservable.add(() => {
   if (scene.activeCamera === walk && walk.position.y < -6 && lastStart) goWalk(lastStart);
 });
+// Modèles 3D (tables bistrot, plantes) : chargés après coup, puis rattachés à leur groupe pour suivre l'affichage des toits.
+const propsReady = loadProps(scene, k.props, shadows, (m, group) => {
+  (groups[group] = groups[group] || []).push(m);
+  if (group === 'roofs' || group === 'top') m.setEnabled(roofsOn);
+});
+if (import.meta.env.DEV) window.__propsReady = propsReady;
 engine.runRenderLoop(() => scene.render());
 window.addEventListener('resize', () => engine.resize());

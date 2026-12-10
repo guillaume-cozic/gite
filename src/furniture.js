@@ -129,10 +129,9 @@ export function rug(k, M, cx, y, cz, w, d, o) {
   k.box(w, 0.015, d, cx, y + 0.012, cz, M.rug, { ...o, shadow: false });
 }
 
-export function plant(k, M, cx, y, cz, h = 1.1, o) {
-  k.cyl(0.42, 0.32, 0.4, cx, y + 0.2, cz, M.terracotta, o);
-  k.cyl(0.05, 0.06, h * 0.5, cx, y + 0.4 + h * 0.25, cz, M.trunk, o);
-  k.sphere(h * 0.75, cx, y + 0.4 + h * 0.6, cz, M.leaf, { ...o, scale: [1, 1.2, 1] });
+// Plante en pot : modèle 3D photographié (voir props.js), mis à l'échelle de la hauteur voulue.
+export function plant(k, M, cx, y, cz, h = 1.1, o = {}) {
+  k.prop('potted', cx, y, cz, { ...o, s: h / 0.85, rot: k.rand() * 6.2832 });
 }
 
 export function planter(k, M, cx, y, cz, w = 1.2, o) {
@@ -159,30 +158,87 @@ export function parasol(k, M, cx, y, cz, o) {
   k.cyl(0.12, 2.8, 0.55, cx, y + 2.4, cz, M.fabricOut, { ...o, tess: 8 });
 }
 
-export function bistro(k, M, cx, y, cz, o) {
-  k.cyl(0.7, 0.7, 0.04, cx, y + 0.72, cz, M.woodLight, o);
-  k.cyl(0.06, 0.06, 0.7, cx, y + 0.35, cz, M.steel, o);
-  k.cyl(0.4, 0.4, 0.03, cx, y + 0.015, cz, M.steel, o);
-  chair(k, M, cx - 0.65, y, cz, 'E', o);
-  chair(k, M, cx + 0.65, y, cz, 'W', o);
+// Table bistrot et ses deux chaises pliantes : modèle 3D, chaises de part et d'autre selon l'axe est-ouest.
+export function bistro(k, M, cx, y, cz, o = {}) {
+  k.prop('bistro', cx, y, cz, { ...o, rot: Math.PI / 2 });
 }
 
-// Palmier : stipe légèrement courbe, palmes retombantes.
-export function palm(k, M, x, y, z, h = 6, o) {
-  const lean = 0.5;
-  k.tube([[x, y, z], [x + lean * 0.3, y + h * 0.5, z], [x + lean, y + h, z]], 0.16, M.trunk, o);
-  const tx = x + lean, ty = y + h;
-  for (let i = 0; i < 13; i++) {
-    const a = (i / 13) * Math.PI * 2 + (i % 2) * 0.2;
-    const dx = Math.cos(a), dz = Math.sin(a), r = i % 2 ? 0.8 : 1;
-    k.tube(
-      [[tx, ty, z], [tx + dx * 1.1 * r, ty + 0.7, z + dz * 1.1 * r], [tx + dx * 2.2 * r, ty + 0.5, z + dz * 2.2 * r], [tx + dx * 3.1 * r, ty - 0.5, z + dz * 3.1 * r], [tx + dx * 3.5 * r, ty - 1.5, z + dz * 3.5 * r]],
-      0.09,
-      M.palm,
-      o,
-    );
+// Une palme : nervure qui s'arque sous son poids, folioles retombant de chaque côté.
+// az = direction, e0 = angle de départ au-dessus de l'horizontale, L = longueur, droop = courbure.
+function frond(g, ox, oy, oz, az, e0, L, droop) {
+  const seg = 9, dx = Math.cos(az), dz = Math.sin(az), sx = -dz, sz = dx;
+  const base = g.positions.length / 3, hw = L / 4, sag = 0.4 * hw;
+  let px = 0, py = 0;
+  const angle = (s) => Math.max(-1.75, e0 - droop * Math.pow(s, 1.4));
+  for (let i = 0; i <= seg; i++) {
+    const s = i / seg, e = angle(s);
+    if (i > 0) {
+      const em = angle((i - 0.5) / seg);
+      px += (Math.cos(em) * L) / seg;
+      py += (Math.sin(em) * L) / seg;
+    }
+    const cx = ox + dx * px, cy = oy + py, cz = oz + dz * px;
+    const nx = -Math.sin(e) * dx, ny = Math.cos(e), nz = -Math.sin(e) * dz; // dessus de la palme
+    const w = hw * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, s * 1.15 + 0.12)));
+    for (const side of [-1, 0, 1]) {
+      const d = Math.abs(side) * sag;
+      g.positions.push(cx + sx * w * side - nx * d, cy - ny * d, cz + sz * w * side - nz * d);
+      const l = Math.hypot(nx + sx * side * 0.45, ny, nz + sz * side * 0.45);
+      g.normals.push((nx + sx * side * 0.45) / l, ny / l, (nz + sz * side * 0.45) / l);
+      g.uvs.push(0.02 + 0.97 * s, 0.5 + (0.5 * side * w) / hw);
+    }
   }
-  k.sphere(0.5, tx, ty - 0.1, z, M.trunk, o);
+  for (let i = 0; i < seg; i++) {
+    for (let j = 0; j < 2; j++) {
+      const a = base + i * 3 + j, b = a + 3;
+      g.indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+}
+
+// Cocotier : stipe annelé au pied évasé, légèrement penché, couronne d'une vingtaine de palmes et noix.
+export function palm(k, M, x, y, z, h = 6, o) {
+  const r = k.rand;
+  const la = r() * 6.2832, lean = 0.35 + r() * 0.55;
+  const lx = Math.cos(la) * lean, lz = Math.sin(la) * lean;
+  const rings = 12, seg = 10, tile = M.palmTrunk.metadata.tile;
+  const g = { positions: [], indices: [], normals: [], uvs: [] };
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, bend = t * t;
+    const rad = 0.13 + 0.06 * (1 - t) + 0.1 * Math.exp(-t * 14);
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * 6.2832, nx = Math.cos(a), nz = Math.sin(a);
+      g.positions.push(x + lx * bend + nx * rad, y - 0.1 + (h + 0.1) * t, z + lz * bend + nz * rad);
+      g.normals.push(nx * 0.99, 0.12, nz * 0.99);
+      g.uvs.push(j / seg, (h * t) / tile);
+    }
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < seg; j++) {
+      const a = i * (seg + 1) + j, b = a + seg + 1;
+      g.indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  k.mesh(g, M.palmTrunk, o);
+
+  const tx = x + lx, ty = y + h, tz = z + lz;
+  const f = { positions: [], indices: [], normals: [], uvs: [] }, n = 21;
+  for (let i = 0; i < n; i++) {
+    const tier = i / (n - 1); // 0 = jeunes palmes dressées au cœur, 1 = vieilles palmes qui pendent
+    const L = (2.9 + 1.1 * Math.sin(Math.PI * (0.2 + 0.65 * tier))) * (0.9 + 0.2 * r()) * Math.min(1.15, h / 6);
+    frond(f, tx, ty + 0.15 - 0.25 * tier, tz, i * 2.39996 + r() * 0.4, 1.2 - 1.55 * tier + (r() - 0.5) * 0.25, L, 1.0 + 0.7 * r());
+  }
+  k.mesh(f, M.frond, o);
+  k.sphere(0.44, tx, ty - 0.05, tz, M.palmTrunk, { ...o, scale: [1, 1.25, 1] });
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.2566 + r();
+    k.sphere(0.2, tx + Math.cos(a) * 0.24, ty - 0.32 - 0.08 * (i % 2), tz + Math.sin(a) * 0.24, M.trunk, { ...o, scale: [1, 1.15, 1] });
+  }
+  // Touffes tropicales au pied
+  for (let i = 0; i < 3; i++) {
+    const a = r() * 6.2832, d = 0.55 + r() * 0.5;
+    k.prop(i ? 'anthurium' : 'fern', x + Math.cos(a) * d, y + 0.03, z + Math.sin(a) * d, { rot: r() * 6.2832, s: 1.1 + 0.5 * r() });
+  }
 }
 
 export function car(k, M, x, y, z, paint, o) {

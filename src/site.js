@@ -151,6 +151,8 @@ export function buildSite(k, M) {
     const n = Math.max(1, Math.round((z1 - z0) / 1.15));
     for (let i = 0; i < n; i++) {
       k.sphere(d - (i % 3) * 0.1, (x0 + x1) / 2, base + h + 0.28, z0 + ((i + 0.5) * (z1 - z0)) / n, M.leaf, { scale: [1, 0.8, 1] });
+      // Entre deux arbustes : une fougère ou un anthurium, à l'échelle de la largeur de la jardinière.
+      if (i) k.prop(i % 2 ? 'fern' : 'anthurium', (x0 + x1) / 2, base + h + 0.08, z0 + (i * (z1 - z0)) / n, { rot: i * 2.4, s: Math.min(1.1, (x1 - x0) / 0.65) });
     }
   };
   const lamps = (x, y, z0, z1) => {
