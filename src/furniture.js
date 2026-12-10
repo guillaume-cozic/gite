@@ -142,6 +142,7 @@ export function planter(k, M, cx, y, cz, w = 1.2, o) {
   }
 }
 
+// Bain de soleil bas à matelas : il reste sous le regard, devant les baies des rooftops.
 export function lounger(k, M, cx, y, cz, facing, o) {
   const b = frame(k, cx, y, cz, facing, o);
   b(0, 0.26, 0.1, 0.7, 0.06, 1.5, M.woodLight);
@@ -150,6 +151,11 @@ export function lounger(k, M, cx, y, cz, facing, o) {
   b(0, 0.53, -0.76, 0.64, 0.08, 0.46, M.fabricOut);
   b(0, 0.6, -0.86, 0.4, 0.08, 0.22, M.teal);
   legs((lx, ly, lz, w, h, d, m) => b(lx, ly, lz - 0.1, w, h, d, m), 0.7, 1.9, 0.24, M.wood, 0.05);
+}
+
+// Transat en bois à lattes : modèle 3D (1,70 m de long, 58 cm de large, dossier à 1,05 m), pieds vers « facing ».
+export function transat(k, M, cx, y, cz, facing = 'S', o = {}) {
+  k.prop('transat', cx, y, cz, { ...o, rot: { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 }[facing] });
 }
 
 export function parasol(k, M, cx, y, cz, o) {

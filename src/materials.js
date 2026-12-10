@@ -140,6 +140,7 @@ export function createMaterials(scene) {
     // Bois
     wood: photo('wood', 'oak_veneer_01', 1.8, { tint: [0.62, 0.62, 0.62], grain: true, rough: 0.9 }),
     woodLight: photo('woodLight', 'oak_veneer_01', 1.8, { tint: [1.45, 1.6, 1.75], grain: true, rough: 0.85 }),
+    teak: photo('teak', 'oak_veneer_01', 0.9, { tint: [1.12, 0.98, 0.8], grain: true, rough: 0.72 }),
     trunk: photo('trunk', 'bark_brown_02', 1, { tint: [1.5, 1.45, 1.4] }),
     palmTrunk: photo('palmTrunk', 'palm_tree_bark', 1.3, { tint: [0.75, 0.72, 0.68] }),
     // Végétation découpée

@@ -20,6 +20,9 @@ body { background: #9cd3f2; color: var(--ink); font-family: var(--body); overflo
 h1 { margin: 0; font-family: var(--display); font-size: 20px; line-height: 1.2; text-wrap: balance; }
 h2 { margin: 0; font: 600 12px var(--body); color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
 .sub { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.credits { font-size: 12px; }
+.credits summary { cursor: pointer; }
+.credits a { color: inherit; }
 .group { display: flex; flex-direction: column; gap: 6px; }
 .views { display: flex; flex-wrap: wrap; gap: 6px; }
 button {

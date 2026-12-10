@@ -58,8 +58,8 @@ export function buildSite(k, M) {
 
   // Bains de soleil et parasols de part et d'autre du bassin.
   for (const x of [-7.45, 7.2]) {
-    F.lounger(k, M, x, 0.05, pl.z0 + 1.4, 'S');
-    F.lounger(k, M, x, 0.05, pl.z0 + 3.6, 'S');
+    F.transat(k, M, x, 0.05, pl.z0 + 1.4, 'S');
+    F.transat(k, M, x, 0.05, pl.z0 + 3.6, 'S');
     F.parasol(k, M, x + (x < 0 ? -0.7 : 0.55), 0.05, pl.z0 + 2.5);
   }
   // Terrasses de B1 et B2 : séparation et tables bistrot.
@@ -73,8 +73,8 @@ export function buildSite(k, M) {
     const L = b.level, x0 = b.x0, x1 = b.x0 + b.width, cx = (x0 + x1) / 2;
     k.slab(x0, x1, L + 0.03, L + 0.08, -0.2, 3.4, M.deck, dk);
     F.dining(k, M, cx - 3, L + 0.08, 1.6, 1.8, 0.9, 'x', 6);
-    F.lounger(k, M, cx + 2.2, L + 0.08, 1.7, 'S');
-    F.lounger(k, M, cx + 3.5, L + 0.08, 1.7, 'S');
+    F.transat(k, M, cx + 2.2, L + 0.08, 1.7, 'S');
+    F.transat(k, M, cx + 3.5, L + 0.08, 1.7, 'S');
     F.parasol(k, M, cx + 2.85, L + 0.08, 0.5);
     F.planter(k, M, x0 + 0.9, L + 0.08, 3.1, 1.6);
     for (let i = 0; i < 5; i++) k.sphere(1.1 + (i % 3) * 0.3, x0 + 1 + i * 2.6, L + 0.4, 5.2 + (i % 2) * 1.6, M.leaf, { scale: [1, 0.8, 1] });

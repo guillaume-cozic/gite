@@ -1,6 +1,7 @@
 # Origine des fichiers de ce dossier
 
-Tout est sous licence CC0 (domaine public) : usage libre, y compris commercial, sans mention obligatoire.
+Tout est sous licence CC0 (domaine public : usage libre, sans mention obligatoire), sauf le transat, sous licence
+CC BY 3.0 : son auteur doit être cité, ce que fait aussi le panneau de la visite.
 
 ## Poly Haven (polyhaven.com)
 
@@ -15,6 +16,13 @@ Tout est sous licence CC0 (domaine public) : usage libre, y compris commercial, 
 
 - `tex/lawn` : Grass004. `tex/pool_tiles` : Tiles132A.
 - Feuillages : LeafSet024 (feuilles des haies, arbustes et arbres) et Foliage008 (folioles des palmes).
+
+## Poly Pizza (poly.pizza)
+
+- `models/garden_lounger` : « Garden Lounger », de Dave Edwards, licence CC BY 3.0
+  (https://creativecommons.org/licenses/by/3.0/), https://poly.pizza/m/c3XvEeP10a-.
+  Modifications : le fichier est inchangé ; à l'affichage, le modèle est mis à l'échelle (il est en pouces),
+  fondu en une pièce et rhabillé avec la texture de bois `oak_veneer_01` teintée en teck.
 
 ## Fichiers dérivés, fabriqués à partir des précédents
 

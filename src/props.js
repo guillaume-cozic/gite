@@ -2,20 +2,52 @@ import * as B from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import { ASSETS } from './materials.js';
 
-// Modèles 3D photographiés (Poly Haven, licence CC0), rangés dans public/assets/models/<dossier>/.
+// Modèles 3D, rangés dans public/assets/models/<dossier>/ (origine et licences : public/assets/SOURCES.md).
 // - variants : le fichier contient plusieurs plantes posées côte à côte ; chacune devient une variante, recentrée ;
 // - skip : pièces écartées (la terre du pot compte à elle seule 54 000 triangles) ;
-// - scale : mise à l'échelle de base (l'aloès est un modèle de table, agrandi en pot de terrasse).
+// - file : nom du fichier s'il ne suit pas la règle <dossier>.gltf ;
+// - wood : modèle livré sans texture, fondu en une seule pièce et habillé du matériau bois nommé ;
+//   unit = mètres par unité du fichier, turn = quart de tour pour que les pieds pointent vers le sud.
 const MODELS = {
   bistro: { dir: 'outdoor_table_chair_set_01' },
   potted: { dir: 'potted_plant_02', skip: ['potted_plant_02_dirt'], soil: [0.2, 0.3] },
   fern: { dir: 'fern_02', variants: true },
   anthurium: { dir: 'anthurium_botany_01', variants: true },
+  transat: { dir: 'garden_lounger', file: 'garden_lounger.glb', wood: 'teak', unit: 0.0254, turn: Math.PI / 2 },
 };
+
+// Le plus grand des trois nombres porte le signe : deux faces dos à dos reçoivent ainsi la même texture.
+const canon = (v) => {
+  const a = [v.x, v.y, v.z], i = a.reduce((best, x, j) => (Math.abs(x) > Math.abs(a[best]) ? j : best), 0);
+  return a[i] < 0 ? v.scale(-1) : v;
+};
+
+// Coordonnées de texture d'un modèle en bois livré sans texture : chaque face est habillée à plat, à l'échelle
+// réelle, le fil du bois dans le sens de la pièce. Le sens d'une pièce est donné par le deuxième côté de chacun de
+// ses triangles, classés par longueur : le plus long est la diagonale de la face, le suivant son grand côté.
+function woodGrain(mesh, tile) {
+  mesh.convertToUnIndexedMesh();
+  const pos = mesh.getVerticesData(B.VertexBuffer.PositionKind);
+  const uv = new Float32Array((pos.length / 3) * 2);
+  const P = (i) => new B.Vector3(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  for (let t = 0; t < pos.length / 9; t++) {
+    const p = [P(3 * t), P(3 * t + 1), P(3 * t + 2)];
+    const e = [p[1].subtract(p[0]), p[2].subtract(p[1]), p[0].subtract(p[2])].sort((a, b) => b.lengthSquared() - a.lengthSquared());
+    const n = B.Vector3.Cross(e[0], e[1]);
+    if (n.lengthSquared() < 1e-14) continue; // triangle aplati : rien à habiller
+    const along = canon(e[1].normalize());
+    const across = canon(B.Vector3.Cross(n, along).normalize());
+    for (let c = 0; c < 3; c++) {
+      uv[2 * (3 * t + c)] = B.Vector3.Dot(p[c], across) / tile;
+      uv[2 * (3 * t + c) + 1] = B.Vector3.Dot(p[c], along) / tile;
+    }
+  }
+  mesh.setVerticesData(B.VertexBuffer.UVKind, uv);
+}
 
 async function load(scene, key) {
   const def = MODELS[key];
-  const res = await B.SceneLoader.ImportMeshAsync('', `${ASSETS}models/${def.dir}/`, `${def.dir}.gltf`, scene);
+  const res = await B.SceneLoader.ImportMeshAsync('', `${ASSETS}models/${def.dir}/`, def.file || `${def.dir}.gltf`, scene);
   const root = res.meshes[0];
   const variants = [];
   const all = [];
@@ -38,6 +70,22 @@ async function load(scene, key) {
     }
   }
   root.dispose();
+  if (def.wood) {
+    // Une seule pièce, posée au sol et centrée, en mètres, pieds vers le sud.
+    const one = B.Mesh.MergeMeshes(variants[0], true, true);
+    const { minimum: lo, maximum: hi } = one.getBoundingInfo().boundingBox;
+    one.bakeTransformIntoVertices(
+      B.Matrix.Translation(-(lo.x + hi.x) / 2, -lo.y, -(lo.z + hi.z) / 2)
+        .multiply(B.Matrix.Scaling(def.unit, def.unit, def.unit))
+        .multiply(B.Matrix.RotationY(def.turn || 0)),
+    );
+    one.material = scene.getMaterialByName(def.wood);
+    woodGrain(one, one.material.metadata.tile);
+    one.isVisible = false;
+    one.isPickable = false;
+    one.receiveShadows = true;
+    variants[0] = [one];
+  }
   if (def.soil) {
     // Terre du pot : un simple disque sombre à la place des milliers de grains du modèle.
     const disc = B.MeshBuilder.CreateDisc('soil', { radius: def.soil[0], tessellation: 16 }, scene);
