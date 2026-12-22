@@ -55,9 +55,11 @@ export function createMaterials(scene) {
   const photo = (name, dir, tile, o = {}) => {
     const m = new B.PBRMaterial(name, scene);
     m.albedoTexture = tex((o.color || dir) + '/diff.jpg', o.ang);
-    m.bumpTexture = tex(dir + '/nor.jpg', o.ang);
-    m.bumpTexture.level = o.bump ?? 1;
-    if (o.arm !== false) {
+    if (PROFILE.relief) {
+      m.bumpTexture = tex(dir + '/nor.jpg', o.ang);
+      m.bumpTexture.level = o.bump ?? 1;
+    }
+    if (PROFILE.surface && o.arm !== false) {
       m.metallicTexture = tex(dir + '/arm.jpg', o.ang);
       m.useAmbientOcclusionFromMetallicTextureRed = true;
       m.useRoughnessFromMetallicTextureGreen = true;

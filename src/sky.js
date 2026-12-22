@@ -10,7 +10,7 @@ const SUN_U = 0.5947; // position du soleil dans le panorama, en fraction de la 
 const HORIZON = [0x98 / 255, 0x9c / 255, 0xab / 255]; // teinte du panorama à l'horizon : la brume lointaine s'y fond
 
 export function createSky(scene) {
-  const env = new B.HDRCubeTexture(IMAGES + 'sky/env_1k.hdr', scene, PROFILE.envSize, false, true, false, true);
+  const env = new B.HDRCubeTexture(IMAGES + 'sky/env_1k.hdr', scene, PROFILE.envSize, false, true, false, PROFILE.effects); // sans effets, reflets simplifiés
   scene.environmentTexture = env;
 
   // Dôme : de 8° sous l'horizon jusqu'au zénith. Sous l'horizon, il prolonge la teinte de l'horizon.

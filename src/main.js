@@ -7,7 +7,7 @@ import { createSky } from './sky.js';
 import { loadProps } from './props.js';
 import { buildSite } from './site.js';
 import { building } from './building.js';
-import { MOBILE, PROFILE } from './profile.js';
+import { MOBILE, LIGHT, PROFILE, fallBackToLight } from './profile.js';
 import { touchControls } from './touch.js';
 
 const canvas = document.getElementById('scene');
@@ -20,15 +20,19 @@ function showFailure(message) {
 }
 window.addEventListener('error', (e) => showFailure('Erreur dans la visite 3D : ' + (e.message || e.error)));
 window.addEventListener('unhandledrejection', (e) => showFailure('Erreur dans la visite 3D : ' + e.reason));
-canvas.addEventListener('webglcontextlost', () =>
-  showFailure('La carte graphique a interrompu l\'affichage 3D (contexte WebGL perdu). Rechargez la page.'));
+canvas.addEventListener('webglcontextlost', () => {
+  if (MOBILE && !LIGHT) {
+    // Mémoire graphique dépassée : on relance une fois, en version légère.
+    fallBackToLight();
+    return location.reload();
+  }
+  showFailure('La carte graphique a interrompu l\'affichage 3D (contexte WebGL perdu). Rechargez la page.');
+});
 let engine;
 try {
   // Le moteur ne garde pas de copie des images et des volumes pour reconstruire la scène après une coupure de la
   // carte graphique ; la page propose alors de recharger.
-  // Avec les effets, la scène est dessinée et lissée dans une image intermédiaire : lisser aussi le canevas, qui n'en
-  // reçoit que le résultat, coûterait de la mémoire pour rien.
-  engine = new B.Engine(canvas, !PROFILE.effects, { stencil: true, doNotHandleContextLost: true });
+  engine = new B.Engine(canvas, PROFILE.antialias, { stencil: true, doNotHandleContextLost: true });
   if (MOBILE) engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PROFILE.pixelRatio));
 } catch (e) {
   document.getElementById('fail').style.display = 'flex';
@@ -575,7 +579,7 @@ scene.onBeforeRenderObservable.add(() => {
   if (scene.activeCamera === walk && walk.position.y < -6 && lastStart) goWalk(lastStart);
 });
 // Modèles 3D (tables bistrot, plantes) : chargés après coup, puis rattachés à leur groupe pour suivre l'affichage des toits.
-const propsReady = loadProps(scene, k.props, shadows, (m, group) => {
+const propsReady = loadProps(scene, PROFILE.props ? k.props : [], shadows, (m, group) => {
   (groups[group] = groups[group] || []).push(m);
   if (group === 'roofs' || group === 'top') m.setEnabled(roofsOn);
 });

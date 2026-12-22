@@ -1,6 +1,7 @@
 import * as B from './babylon.js';
 import { nat, groundH, roadH, southH, linkH, ROAD, SEA_LEVEL, rnd } from './config.js';
 import { leafQuad } from './kit.js';
+import { PROFILE } from './profile.js';
 
 // Paysage autour de la parcelle : relief, chemins, rivière, lagon, arbres, maisons voisines.
 // Le ciel photographique est créé à part (sky.js). shadows : les arbres proches portent une ombre.
@@ -157,11 +158,14 @@ export function buildLandscape(scene, k, M, shadows) {
     return m;
   });
   for (const m of [trunk, core, ...crowns]) m.receiveShadows = true;
+  let shown = true;
   const inst = (src, x, y, z, sx, sy, sz, cast) => {
+    const turn = rnd() * 6.2832; // tiré même si l'arbre est omis : le reste du paysage ne bouge pas
+    if (!shown) return;
     const m = src.createInstance('i');
     m.position.set(x, y, z);
     m.scaling.set(sx, sy, sz);
-    m.rotation.y = rnd() * 6.2832;
+    m.rotation.y = turn;
     m.isPickable = false;
     if (cast && shadows) shadows.addShadowCaster(m);
   };
@@ -178,6 +182,7 @@ export function buildLandscape(scene, k, M, shadows) {
     const y = nat(x, z);
     if (!free(x, z) || y < SEA_LEVEL + 1.5) continue;
     const s = 2 + rnd() * 2.8;
+    shown = (t * 0.618) % 1 < PROFILE.trees;
     const cast = Math.hypot(x, z) < 130; // seuls les arbres proches portent une ombre
     if (rnd() < 0.4) {
       // Arbre élancé (type filao ou eucalyptus) : tronc haut, houppier étagé.

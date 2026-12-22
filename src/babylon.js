@@ -2,6 +2,8 @@
 // garder en mémoire plus de 5 Mo de code, ce qui compte sur un téléphone.
 // Une classe manquante ici donne « B.X is undefined » : ajouter la ligne correspondante.
 export { Engine } from '@babylonjs/core/Engines/engine.js';
+export { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+export { EngineStore } from '@babylonjs/core/Engines/engineStore.js';
 export { Constants } from '@babylonjs/core/Engines/constants.js';
 export { Scene } from '@babylonjs/core/scene.js';
 export { Vector3, Matrix } from '@babylonjs/core/Maths/math.vector.js';

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fabrique public/assets/mobile/ : les mêmes images que public/assets/, réduites pour les téléphones.
+La version ordinateur s'en sert aussi pour les images dont la finesse ne se voit pas (isMinorImage, src/profile.js).
 
 À relancer après tout ajout ou changement de texture : python3 scripts/mobile-assets.py (demande Pillow).
 Une image occupe largeur × hauteur × 4 octets en mémoire graphique, quel que soit le poids du fichier :
@@ -86,7 +87,10 @@ def shrink_hdr(path):
 shutil.rmtree(OUT, ignore_errors=True)
 for f in sorted([*(SRC / 'tex').rglob('*.*'), *(SRC / 'models').rglob('*.jpg')]):
     if f.suffix in ('.jpg', '.png'):
-        shrink(f, 2)
+        # Au quart : ce que seul le téléphone utilise et qui supporte d'être flou (relief des matières, couleur des
+        # petits modèles). Safari garde plusieurs copies de chaque image : le gain y compte double ou triple.
+        quarter = f.name == 'nor.jpg' or f.stem.endswith('_diff_1k')
+        shrink(f, 4 if quarter else 2)
 shrink(SRC / 'sky' / 'sky_8k.jpg', 2)
 shrink_hdr(SRC / 'sky' / 'env_1k.hdr')
 print(f"{sum(f.stat().st_size for f in OUT.rglob('*.*') if f.is_file()) / 1e6:.1f} Mo dans {OUT}")

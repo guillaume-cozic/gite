@@ -43,31 +43,41 @@ export function leafQuad(g, rand, c, dir, size, n) {
 export class Kit {
   constructor(scene) {
     this.scene = scene;
+    // Atelier : une scène sans carte graphique, où les pièces sont façonnées avant d'être fusionnées. Façonnées dans la
+    // vraie scène, elles ouvriraient plus de 8 000 tampons graphiques d'un coup : Safari sur iPhone ferme l'onglet.
+    this.shopEngine = new B.NullEngine();
+    this.shop = new B.Scene(this.shopEngine);
+    this.shop.useRightHandedSystem = scene.useRightHandedSystem;
+    B.EngineStore._LastCreatedScene = scene; // la vraie scène reste celle que le moteur prend par défaut
     this.items = [];
     this.props = []; // modèles 3D à poser une fois chargés (voir props.js)
     this.n = 0;
     this.rand = mulberry(20261);
   }
 
+  // Range la forme de la pièce, mise en place, et jette le maillage provisoire.
   _reg(mesh, mat, o = {}) {
-    mesh.material = mat;
-    mesh.isPickable = false;
     if (o.rot) mesh.rotation.set(o.rot[0], o.rot[1], o.rot[2]);
     if (o.scale) mesh.scaling.set(o.scale[0], o.scale[1], o.scale[2]);
+    const data = B.VertexData.ExtractFromMesh(mesh, true, true);
+    data.transform(mesh.computeWorldMatrix(true));
+    mesh.dispose();
     this.items.push({
-      mesh,
+      positions: Float32Array.from(data.positions),
+      normals: Float32Array.from(data.normals),
+      uvs: Float32Array.from(data.uvs),
+      indices: Uint32Array.from(data.indices),
       mat,
       group: o.group || 'site',
       collide: !!o.collide,
       shadow: o.shadow !== false && !(mat.alpha < 1),
     });
-    return mesh;
   }
 
   // Boîte centrée. Les matériaux texturés portent metadata.tile (mètres par répétition) : la texture garde
   // sa taille réelle sur chaque face, quelles que soient les dimensions de la boîte.
   box(w, h, d, x, y, z, mat, o) {
-    const m = B.MeshBuilder.CreateBox('b' + this.n++, { width: w, height: h, depth: d }, this.scene);
+    const m = B.MeshBuilder.CreateBox('b' + this.n++, { width: w, height: h, depth: d }, this.shop);
     const t = mat.metadata && mat.metadata.tile;
     if (t) {
       // Le moteur numérote les faces ±z, ±x, ±y ; sur les faces ±x, ses axes u et v sont couchés (u suit la hauteur) :
@@ -93,7 +103,7 @@ export class Kit {
 
   // Maillage libre : { positions, indices, normals, uvs }, fusionné comme le reste.
   mesh(g, mat, o) {
-    const m = new B.Mesh('m' + this.n++, this.scene);
+    const m = new B.Mesh('m' + this.n++, this.shop);
     const vd = new B.VertexData();
     vd.positions = g.positions;
     vd.indices = g.indices;
@@ -153,14 +163,14 @@ export class Kit {
     const m = B.MeshBuilder.CreateCylinder(
       'c' + this.n++,
       { height: h, diameterTop: dTop, diameterBottom: dBottom, tessellation: o.tess || 12 },
-      this.scene,
+      this.shop,
     );
     m.position.set(x, y, z);
     return this._reg(m, mat, o);
   }
 
   sphere(d, x, y, z, mat, o = {}) {
-    const m = B.MeshBuilder.CreateSphere('s' + this.n++, { diameter: d, segments: o.seg || 8 }, this.scene);
+    const m = B.MeshBuilder.CreateSphere('s' + this.n++, { diameter: d, segments: o.seg || 8 }, this.shop);
     m.position.set(x, y, z);
     const t = mat.metadata && mat.metadata.tile;
     if (t) {
@@ -185,7 +195,7 @@ export class Kit {
     const m = B.MeshBuilder.CreateTube(
       't' + this.n++,
       { path: points.map((p) => new B.Vector3(p[0], p[1], p[2])), radius: r, tessellation: 8, cap: B.Mesh.CAP_ALL },
-      this.scene,
+      this.shop,
     );
     return this._reg(m, mat, o);
   }
@@ -229,14 +239,32 @@ export class Kit {
     const buckets = new Map();
     for (const it of this.items) {
       const key = `${it.group}|${it.mat.uniqueId}|${it.collide ? 1 : 0}|${it.shadow ? 1 : 0}`;
-      if (!buckets.has(key)) buckets.set(key, { ...it, meshes: [] });
-      buckets.get(key).meshes.push(it.mesh);
+      if (!buckets.has(key)) buckets.set(key, { ...it, parts: [] });
+      buckets.get(key).parts.push(it);
     }
     const groups = {};
     for (const b of buckets.values()) {
-      b.meshes.forEach((m) => m.computeWorldMatrix(true));
-      const merged = b.meshes.length > 1 ? B.Mesh.MergeMeshes(b.meshes, true, true) : b.meshes[0];
-      if (!merged) continue;
+      const join = (kind, Type) => {
+        const out = new Type(b.parts.reduce((n, p) => n + p[kind].length, 0));
+        let at = 0;
+        for (const p of b.parts) {
+          out.set(p[kind], at);
+          at += p[kind].length;
+        }
+        return out;
+      };
+      const vd = new B.VertexData();
+      vd.positions = join('positions', Float32Array);
+      vd.normals = join('normals', Float32Array);
+      vd.uvs = join('uvs', Float32Array);
+      vd.indices = join('indices', Uint32Array);
+      let at = 0, first = 0;
+      for (const p of b.parts) {
+        for (let i = 0; i < p.indices.length; i++) vd.indices[at++] += first;
+        first += p.positions.length / 3;
+      }
+      const merged = new B.Mesh('piece' + this.n++, this.scene);
+      vd.applyToMesh(merged);
       merged.material = b.mat;
       merged.isPickable = false;
       merged.checkCollisions = b.collide;
@@ -245,6 +273,8 @@ export class Kit {
       (groups[b.group] = groups[b.group] || []).push(merged);
     }
     this.items = [];
+    this.shopEngine.dispose(); // l'atelier ferme, avec sa scène
+    B.EngineStore._LastCreatedScene = this.scene;
     return groups;
   }
 }
