@@ -1,5 +1,6 @@
-import * as B from '@babylonjs/core';
-import { ASSETS } from './materials.js';
+import * as B from './babylon.js';
+import { IMAGES } from './materials.js';
+import { PROFILE } from './profile.js';
 
 // Ciel photographique (panorama « Kloofendal 48d partly cloudy », Poly Haven, licence CC0), en deux fichiers :
 // - sky_8k.jpg : la moitié haute du panorama, affichée sur un dôme autour de la scène ;
@@ -9,7 +10,7 @@ const SUN_U = 0.5947; // position du soleil dans le panorama, en fraction de la 
 const HORIZON = [0x98 / 255, 0x9c / 255, 0xab / 255]; // teinte du panorama à l'horizon : la brume lointaine s'y fond
 
 export function createSky(scene) {
-  const env = new B.HDRCubeTexture(ASSETS + 'sky/env_1k.hdr', scene, 256, false, true, false, true);
+  const env = new B.HDRCubeTexture(IMAGES + 'sky/env_1k.hdr', scene, PROFILE.envSize, false, true, false, true);
   scene.environmentTexture = env;
 
   // Dôme : de 8° sous l'horizon jusqu'au zénith. Sous l'horizon, il prolonge la teinte de l'horizon.
@@ -36,7 +37,7 @@ export function createSky(scene) {
   vd.uvs = uvs;
   vd.applyToMesh(dome);
 
-  const tex = new B.Texture(ASSETS + 'sky/sky_8k.jpg', scene);
+  const tex = new B.Texture(IMAGES + 'sky/sky_8k.jpg', scene, !PROFILE.skyMipmaps);
   tex.wrapU = B.Texture.WRAP_ADDRESSMODE;
   tex.wrapV = B.Texture.CLAMP_ADDRESSMODE;
   tex.anisotropicFilteringLevel = 4;

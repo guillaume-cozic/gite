@@ -1,6 +1,14 @@
-import * as B from '@babylonjs/core';
-import '@babylonjs/loaders/glTF';
-import { ASSETS } from './materials.js';
+import * as B from './babylon.js';
+import { GLTFFileLoader } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
+import '@babylonjs/loaders/glTF/2.0/glTFLoader.js';
+import { ASSETS, IMAGES } from './materials.js';
+
+// La forme des modèles est commune aux deux versions ; seules leurs images changent sur mobile.
+B.SceneLoader.OnPluginActivatedObservable.add((loader) => {
+  if (loader instanceof GLTFFileLoader) {
+    loader.preprocessUrlAsync = async (url) => (url.endsWith('.jpg') ? url.replace(ASSETS, IMAGES) : url);
+  }
+});
 
 // Modèles 3D, rangés dans public/assets/models/<dossier>/ (origine et licences : public/assets/SOURCES.md).
 // - variants : le fichier contient plusieurs plantes posées côte à côte ; chacune devient une variante, recentrée ;

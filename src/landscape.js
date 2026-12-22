@@ -1,4 +1,4 @@
-import * as B from '@babylonjs/core';
+import * as B from './babylon.js';
 import { nat, groundH, roadH, southH, linkH, ROAD, SEA_LEVEL, rnd } from './config.js';
 import { leafQuad } from './kit.js';
 

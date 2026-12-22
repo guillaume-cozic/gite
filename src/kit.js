@@ -1,4 +1,4 @@
-import * as B from '@babylonjs/core';
+import * as B from './babylon.js';
 
 // Petite boîte à outils de modélisation : on pose des volumes simples, puis finalize() les fusionne
 // par groupe et par matériau pour que la scène reste fluide malgré des milliers de pièces.

@@ -1,4 +1,4 @@
-import * as B from '@babylonjs/core';
+import * as B from './babylon.js';
 import { BUILDINGS, POOL, PARCEL, STAIR_C, southH } from './config.js';
 import { Kit } from './kit.js';
 import { createMaterials } from './materials.js';
@@ -7,6 +7,8 @@ import { createSky } from './sky.js';
 import { loadProps } from './props.js';
 import { buildSite } from './site.js';
 import { building } from './building.js';
+import { MOBILE, PROFILE } from './profile.js';
+import { touchControls } from './touch.js';
 
 const canvas = document.getElementById('scene');
 
@@ -22,7 +24,10 @@ canvas.addEventListener('webglcontextlost', () =>
   showFailure('La carte graphique a interrompu l\'affichage 3D (contexte WebGL perdu). Rechargez la page.'));
 let engine;
 try {
-  engine = new B.Engine(canvas, true, { stencil: true });
+  // Mobile : le moteur ne garde pas de copie des images et des volumes pour reconstruire la scène après une coupure
+  // de la carte graphique ; la page propose alors de recharger.
+  engine = new B.Engine(canvas, true, { stencil: true, doNotHandleContextLost: MOBILE });
+  if (MOBILE) engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PROFILE.pixelRatio));
 } catch (e) {
   document.getElementById('fail').style.display = 'flex';
   throw e;
@@ -40,13 +45,13 @@ scene.gravity = new V3(0, -0.45, 0);
 // --- Lumière : le ciel photographique éclaire de toutes parts, le soleil porte les ombres ---
 const sky = createSky(scene);
 const sun = new B.DirectionalLight('sun', new V3(-0.4, -0.8, 0.4), scene);
-// Ombres en cascade : quatre cartes d'ombre, fines près de l'œil et plus larges au loin.
-const shadows = new B.CascadedShadowGenerator(2048, sun);
-shadows.numCascades = 4;
+// Ombres en cascade : quatre cartes d'ombre (deux sur mobile), fines près de l'œil et plus larges au loin.
+const shadows = new B.CascadedShadowGenerator(PROFILE.shadowMap, sun);
+shadows.numCascades = PROFILE.cascades;
 shadows.lambda = 0.85;
 shadows.cascadeBlendPercentage = 0.06;
 shadows.stabilizeCascades = true;
-shadows.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+shadows.filteringQuality = MOBILE ? B.ShadowGenerator.QUALITY_LOW : B.ShadowGenerator.QUALITY_MEDIUM;
 shadows.bias = 0.004;
 shadows.normalBias = 0.012;
 shadows.darkness = 0;
@@ -172,39 +177,45 @@ function mannequin(x, y, z, roof) {
   dims.push({ node: body, roof });
   dimLabel(['1,75 m'], [x, y + 2.05, z], roof, 0.45, 0.8);
 }
-// Zones : les pièces de chaque bâtiment, puis les espaces extérieurs.
-const zones = BUILDINGS.flatMap((b) => anchors[b.id].rooms);
-zones.push({ name: 'Piscine', x0: POOL.x0, x1: POOL.x1, z0: POOL.z0, z1: POOL.z1, y: 0, roof: false, man: [5.3, 1.3], manY: 0.05 });
-for (const b of BUILDINGS.filter((u) => u.plan === 'grand')) {
-  zones.push({ name: 'Terrasse privative', x0: b.x0, x1: b.x0 + b.width, z0: -0.2, z1: 3.4, y: b.level + 0.08, roof: false });
+// Construites à la première demande : une cinquantaine d'étiquettes, chacune avec son image en mémoire.
+let dimsBuilt = false;
+function buildDims() {
+  dimsBuilt = true;
+  // Zones : les pièces de chaque bâtiment, puis les espaces extérieurs.
+  const zones = BUILDINGS.flatMap((b) => anchors[b.id].rooms);
+  zones.push({ name: 'Piscine', x0: POOL.x0, x1: POOL.x1, z0: POOL.z0, z1: POOL.z1, y: 0, roof: false, man: [5.3, 1.3], manY: 0.05 });
+  for (const b of BUILDINGS.filter((u) => u.plan === 'grand')) {
+    zones.push({ name: 'Terrasse privative', x0: b.x0, x1: b.x0 + b.width, z0: -0.2, z1: 3.4, y: b.level + 0.08, roof: false });
+  }
+  const gridLines = { false: [], true: [] }, gridColors = { false: [], true: [] };
+  const EDGE = new B.Color4(0.71, 0.33, 0.1, 1), GRID = new B.Color4(0.71, 0.33, 0.1, 0.45);
+  for (const z of zones) {
+    const w = z.x1 - z.x0, d = z.z1 - z.z0, y = z.y + 0.03;
+    const add = (a, b, c) => { gridLines[z.roof].push([new V3(a[0], y, a[1]), new V3(b[0], y, b[1])]); gridColors[z.roof].push([c, c]); };
+    add([z.x0, z.z0], [z.x1, z.z0], EDGE); add([z.x1, z.z0], [z.x1, z.z1], EDGE);
+    add([z.x1, z.z1], [z.x0, z.z1], EDGE); add([z.x0, z.z1], [z.x0, z.z0], EDGE);
+    for (let x = z.x0 + 1; x < z.x1 - 0.05; x++) add([x, z.z0], [x, z.z1], GRID); // un carreau = 1 m × 1 m
+    for (let q = z.z0 + 1; q < z.z1 - 0.05; q++) add([z.x0, q], [z.x1, q], GRID);
+    dimLabel([z.name, `${num(w)} × ${num(d)} m`, `${num(Math.round(w * d * 10) / 10)} m²`], [(z.x0 + z.x1) / 2, z.y + 1.05, (z.z0 + z.z1) / 2], z.roof);
+    if (z.man) mannequin(z.man[0], z.manY ?? z.y, z.man[1], z.roof);
+  }
+  for (const roof of [false, true]) {
+    const ls = B.MeshBuilder.CreateLineSystem('grid', { lines: gridLines[roof], colors: gridColors[roof] }, scene);
+    ls.isPickable = false;
+    dims.push({ node: ls, roof });
+  }
+  dimLabel(['Parcelle 1A', '66 m de long'], [0, 2.2, PARCEL.z1], false, 2.5, 9);
+  // Hauteur du mur de pierre au droit du milieu de chaque logement : niveau du logement moins niveau du chemin du bas.
+  const wallH = (x, level) => (level - southH(x)).toFixed(2).replace('.', ',');
+  for (const [x, level] of [[-19.65, -2], [0, 0], [17.15, 2]]) {
+    dimLabel(['Mur de pierre', `chemin ${wallH(x, level)} m`, 'sous le logement'], [x, southH(x) + 0.7, PARCEL.z1 + 0.5], false);
+  }
+  dimLabel(['Mur de pierre', `au plus bas : ${wallH(-9.5, -2)} m`], [-11.2, southH(-11.2) + 0.7, PARCEL.z1 + 0.5], false);
+  mannequin(1.6, southH(1.6) + 0.03, PARCEL.z1 + 1, false); // une personne au pied du mur, pour l'échelle
+  dimLabel(['Parcelle 1A', '21 m de large'], [PARCEL.x1, 4.2, 0], false, 2.5, 9);
 }
-const gridLines = { false: [], true: [] }, gridColors = { false: [], true: [] };
-const EDGE = new B.Color4(0.71, 0.33, 0.1, 1), GRID = new B.Color4(0.71, 0.33, 0.1, 0.45);
-for (const z of zones) {
-  const w = z.x1 - z.x0, d = z.z1 - z.z0, y = z.y + 0.03;
-  const add = (a, b, c) => { gridLines[z.roof].push([new V3(a[0], y, a[1]), new V3(b[0], y, b[1])]); gridColors[z.roof].push([c, c]); };
-  add([z.x0, z.z0], [z.x1, z.z0], EDGE); add([z.x1, z.z0], [z.x1, z.z1], EDGE);
-  add([z.x1, z.z1], [z.x0, z.z1], EDGE); add([z.x0, z.z1], [z.x0, z.z0], EDGE);
-  for (let x = z.x0 + 1; x < z.x1 - 0.05; x++) add([x, z.z0], [x, z.z1], GRID); // un carreau = 1 m × 1 m
-  for (let q = z.z0 + 1; q < z.z1 - 0.05; q++) add([z.x0, q], [z.x1, q], GRID);
-  dimLabel([z.name, `${num(w)} × ${num(d)} m`, `${num(Math.round(w * d * 10) / 10)} m²`], [(z.x0 + z.x1) / 2, z.y + 1.05, (z.z0 + z.z1) / 2], z.roof);
-  if (z.man) mannequin(z.man[0], z.manY ?? z.y, z.man[1], z.roof);
-}
-for (const roof of [false, true]) {
-  const ls = B.MeshBuilder.CreateLineSystem('grid', { lines: gridLines[roof], colors: gridColors[roof] }, scene);
-  ls.isPickable = false;
-  dims.push({ node: ls, roof });
-}
-dimLabel(['Parcelle 1A', '66 m de long'], [0, 2.2, PARCEL.z1], false, 2.5, 9);
-// Hauteur du mur de pierre au droit du milieu de chaque logement : niveau du logement moins niveau du chemin du bas.
-const wallH = (x, level) => (level - southH(x)).toFixed(2).replace('.', ',');
-for (const [x, level] of [[-19.65, -2], [0, 0], [17.15, 2]]) {
-  dimLabel(['Mur de pierre', `chemin ${wallH(x, level)} m`, 'sous le logement'], [x, southH(x) + 0.7, PARCEL.z1 + 0.5], false);
-}
-dimLabel(['Mur de pierre', `au plus bas : ${wallH(-9.5, -2)} m`], [-11.2, southH(-11.2) + 0.7, PARCEL.z1 + 0.5], false);
-mannequin(1.6, southH(1.6) + 0.03, PARCEL.z1 + 1, false); // une personne au pied du mur, pour l'échelle
-dimLabel(['Parcelle 1A', '21 m de large'], [PARCEL.x1, 4.2, 0], false, 2.5, 9);
 function showDims(on) {
+  if (on && !dimsBuilt) buildDims();
   dimsOn = on;
   dims.forEach((d) => d.node.setEnabled(on && (!d.roof || roofsOn)));
   // Les grands panneaux de noms masqueraient les cotes : on les retire tant que les surfaces sont affichées.
@@ -257,7 +268,7 @@ const HALF = B.Constants.TEXTURETYPE_HALF_FLOAT; // la lumière est calculée en
 // L'adresse peut forcer le choix des effets coûteux : …/?effets=1 (toujours) ou …/?effets=0 (jamais).
 const wanted = new URLSearchParams(location.search).get('effets');
 let ssao = null;
-if (wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
+if (PROFILE.effects && wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
   // Tampon de géométrie classique (true) : le mode « pré-passe » du moteur dérègle les étiquettes transparentes.
   ssao = new B.SSAO2RenderingPipeline('ssao', scene, { ssaoRatio: 0.5, blurRatio: 1 }, cameras, true, HALF);
   ssao.radius = 1.3;
@@ -269,15 +280,18 @@ if (wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
   ssao.expensiveBlur = true;
   ssao.textureSamples = 4;
 }
-const pipe = new B.DefaultRenderingPipeline('rendu', true, scene, cameras);
-pipe.samples = 4;
-pipe.fxaaEnabled = true;
-pipe.bloomEnabled = true;
-pipe.bloomThreshold = 0.9;
-pipe.bloomWeight = 0.16;
-pipe.bloomKernel = 48;
-pipe.bloomScale = 0.5;
-pipe.imageProcessingEnabled = true;
+// Sur mobile, les tons photographiques sont calculés directement par les matériaux, sans image intermédiaire.
+if (PROFILE.effects) {
+  const pipe = new B.DefaultRenderingPipeline('rendu', true, scene, cameras);
+  pipe.samples = 4;
+  pipe.fxaaEnabled = true;
+  pipe.bloomEnabled = true;
+  pipe.bloomThreshold = 0.9;
+  pipe.bloomWeight = 0.16;
+  pipe.bloomKernel = 48;
+  pipe.bloomScale = 0.5;
+  pipe.imageProcessingEnabled = true;
+}
 const tones = scene.imageProcessingConfiguration;
 tones.toneMappingEnabled = true;
 tones.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -286,7 +300,7 @@ tones.contrast = 1.08;
 
 // Les ombres en cascade couvrent ce que la caméra regarde : près en marche, plus loin en survol.
 scene.onBeforeRenderObservable.add(() => {
-  const far = scene.activeCamera === walk ? 140 : Math.min(900, Math.max(160, orbit.radius * 2.4));
+  const far = scene.activeCamera === walk ? PROFILE.shadowFar.walk : Math.min(PROFILE.shadowFar.orbit, Math.max(160, orbit.radius * 2.4));
   if (Math.abs(far - shadows.shadowMaxZ) > far * 0.08) shadows.shadowMaxZ = far;
 });
 
@@ -297,13 +311,24 @@ const dropSsao = () => {
   scene.postProcessRenderPipelineManager.removePipeline('ssao'); // sinon le moteur interroge encore l'effet détruit
   ssao = null;
 };
-if (wanted === null) {
+if (ssao && wanted === null) {
   let slow = 0;
   const timer = setInterval(() => {
     if (!ssao) return clearInterval(timer);
     if (document.hidden || performance.now() < 8000) return;
     slow = engine.getFps() < 20 ? slow + 1 : 0;
     if (slow >= 4) dropSsao();
+  }, 1500);
+}
+// Même principe sur mobile : si l'image saccade, on dessine moins de points.
+if (MOBILE) {
+  let slow = 0;
+  const timer = setInterval(() => {
+    if (document.hidden || performance.now() < 10000) return;
+    slow = engine.getFps() < 24 ? slow + 1 : 0;
+    if (slow < 4) return;
+    engine.setHardwareScalingLevel(1);
+    clearInterval(timer);
   }, 1500);
 }
 if (import.meta.env.DEV) window.__dropSsao = dropSsao; // pour vérifier le repli à la main
@@ -314,8 +339,8 @@ const ORBIT = [
   { id: 'lagon', name: 'Depuis le lagon', pos: [-8, 12, 70], tgt: [0, 1, 0] },
   { id: 'niveaux', name: 'Murs entre niveaux', pos: [-27, 8, 13], tgt: [-2, -0.5, 1.5] },
   { id: 'mur', name: 'Mur du chemin du bas', pos: [-25, -2, 17.4], tgt: [-6, -2.2, 9.5] },
-  { id: 'plan', name: 'Plan du rez-de-chaussée', pos: [-9, 76, 0.5], tgt: [-9, 0, 0], roofs: false },
-  { id: 'etage', name: 'Plan des rooftops', pos: [-9, 76, 0.5], tgt: [-9, 0, 0], roofs: true, top: false },
+  { id: 'plan', name: 'Plan du rez-de-chaussée', pos: [-9, 76, 0.5], tgt: [-9, 0, 0], roofs: false, plan: true },
+  { id: 'etage', name: 'Plan des rooftops', pos: [-9, 76, 0.5], tgt: [-9, 0, 0], roofs: true, top: false, plan: true },
 ];
 const south = (p) => [p[0], p[1] - 0.25, p[2] + 10];
 const WALK = [
@@ -337,11 +362,27 @@ const WALK = [
 // --- Interface ---
 const $ = (id) => document.getElementById(id);
 const buttons = [];
-const press = (id) => buttons.forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false'));
+const press = (id) => buttons.forEach((b) => {
+  const on = b.dataset.id === id;
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (on) $('menuName').textContent = b.textContent;
+});
+// Sur mobile, le panneau est un tiroir : fermé, il laisse tout l'écran à la visite.
+function openPanel(on) {
+  document.body.classList.toggle('panel-open', on);
+  $('menu').setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+$('menu').addEventListener('click', () => openPanel(!document.body.classList.contains('panel-open')));
+$('close').addEventListener('click', () => { openPanel(false); $('menu').focus(); });
+if (MOBILE) canvas.addEventListener('pointerdown', () => openPanel(false));
+// Écran en hauteur : on recule en survol et on élargit le champ à pied, sinon les côtés de la scène sont coupés.
+const portrait = () => (MOBILE ? Math.max(1, Math.min(1.8, 1.05 / (canvas.clientWidth / canvas.clientHeight))) : 1);
+const setWalkFov = () => { walk.fov = portrait() > 1 ? 1.2 : 0.96; };
 // La scène prend d'office la première caméra créée comme caméra active, sans lui brancher la souris :
 // on suit donc nous-mêmes quelle caméra a ses commandes branchées.
 let controlled = null;
 function use(cam) {
+  document.body.classList.toggle('walking', cam === walk);
   if (controlled === cam) return;
   if (controlled) controlled.detachControl();
   scene.activeCamera = cam;
@@ -366,13 +407,20 @@ function goOrbit(v) {
   showLabels($('labels').checked && !dimsOn);
   orbit.setTarget(V3.FromArray(v.tgt));
   orbit.setPosition(V3.FromArray(v.pos));
+  if (MOBILE && v.plan) {
+    // Plans : pas de panneau à contourner, on centre ; en hauteur, la parcelle se lit dans le sens long de l'écran.
+    orbit.target.x = 0;
+    if (portrait() > 1) orbit.alpha += Math.PI / 2;
+    orbit.radius = portrait() > 1 ? 88 : 60;
+  } else orbit.radius *= portrait();
   press(v.id);
-  $('hint').textContent = 'Glisser pour tourner · molette pour zoomer · flèches ou Maj + glisser pour déplacer';
+  $('hint').textContent = MOBILE ? 'Un doigt pour tourner · deux doigts pour zoomer et déplacer' : 'Glisser pour tourner · molette pour zoomer · flèches ou Maj + glisser pour déplacer';
 }
 let lastStart = null;
 function goWalk(v) {
   lastStart = v;
   use(walk);
+  setWalkFov();
   showRoofs(true);
   showLabels(false); // à hauteur d'œil, les étiquettes gênent la vue
   walk.position = V3.FromArray(v.pos);
@@ -388,7 +436,7 @@ function addButtons(list, host, fn) {
     b.type = 'button';
     b.textContent = v.name;
     b.dataset.id = v.id;
-    b.addEventListener('click', () => fn(v));
+    b.addEventListener('click', () => { fn(v); openPanel(false); });
     host.appendChild(b);
     buttons.push(b);
   }
@@ -433,6 +481,12 @@ scene.onBeforeRenderObservable.add(() => {
   const step = orbit.radius * 0.35 * (engine.getDeltaTime() / 1000);
   for (const code of held) panOrbit(PAN_KEYS[code][0] * step, PAN_KEYS[code][1] * step);
 });
+if (MOBILE) {
+  touchControls({
+    scene, canvas, walk, orbit, pad: $('stick'), pace: PACE,
+    pan: (dx, dy) => panOrbit(-dx * orbit.radius * 0.0016, dy * orbit.radius * 0.0016),
+  });
+}
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (scene.activeCamera !== orbit || !e.shiftKey || e.button !== 0) return;
@@ -474,12 +528,13 @@ function locked() {
   return document.pointerLockElement === canvas;
 }
 function walkHint() {
+  if (MOBILE) return void ($('hint').textContent = 'Manette pour marcher · glisser sur l\'image pour regarder');
   $('hint').textContent = locked()
     ? 'Bougez la souris pour regarder · flèches ou ZQSD pour marcher · Maj pour courir · Échap pour libérer la souris'
     : 'Cliquez dans la scène pour regarder à la souris · flèches ou ZQSD pour marcher · Maj pour courir';
 }
 canvas.addEventListener('click', () => {
-  if (scene.activeCamera === walk && !locked() && canvas.requestPointerLock) {
+  if (!MOBILE && scene.activeCamera === walk && !locked() && canvas.requestPointerLock) {
     const p = canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {}); // refusé par le navigateur : le glisser au clic gauche reste disponible
   }
@@ -512,6 +567,21 @@ const propsReady = loadProps(scene, k.props, shadows, (m, group) => {
   (groups[group] = groups[group] || []).push(m);
   if (group === 'roofs' || group === 'top') m.setEnabled(roofsOn);
 });
+// Une fois tout envoyé à la carte graphique, la copie des volumes en mémoire vive ne sert plus qu'à arrêter le
+// marcheur : on la libère partout ailleurs. La géométrie est partagée par les copies d'un même modèle.
+if (PROFILE.freeGeometry) {
+  propsReady.then(() => scene.executeWhenReady(() => {
+    const kept = new Set(scene.meshes.filter((m) => m.checkCollisions).map((m) => m.geometry));
+    for (const g of new Set(scene.meshes.map((m) => m.geometry))) {
+      if (!g || kept.has(g)) continue;
+      // Pas g.clearCachedData() : il vide aussi les index, dont le moteur a besoin pour trier les pièces transparentes.
+      for (const kind of g.getVerticesDataKinds()) g.getVertexBuffer(kind)._buffer._data = null;
+    }
+  }));
+}
 if (import.meta.env.DEV) window.__propsReady = propsReady;
 engine.runRenderLoop(() => scene.render());
-window.addEventListener('resize', () => engine.resize());
+window.addEventListener('resize', () => {
+  engine.resize();
+  setWalkFov();
+});

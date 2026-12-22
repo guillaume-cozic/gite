@@ -2,14 +2,25 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+  // Version mobile : écran tactile sans souris. ?mobile=1 ou ?mobile=0 force le choix (voir src/profile.js).
+  (function () {
+    var forced = new URLSearchParams(location.search).get('mobile');
+    var touch = matchMedia('(hover: none) and (pointer: coarse)').matches ||
+      (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 500);
+    if (forced === null ? touch : forced !== '0') document.documentElement.classList.add('mobile');
+  })();
+</script>
 <title>Visite 3D de la parcelle 1A</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
 <canvas id="scene" tabindex="0" aria-label="Visite 3D : trois bâtiments à toit-terrasse sur trois plateformes en gradins, piscine à débordement au milieu, lagon au sud"></canvas>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="panel"><span id="menuName">Choisir une vue</span></button>
 <aside class="panel" id="panel">
+  <button type="button" class="close" id="close">Fermer</button>
   <h1>Visite 3D de la parcelle 1A</h1>
   <p class="sub">Esquisse de principe. La pente et le relief autour sont des hypothèses en attendant un relevé.</p>
   <section class="group"><h2>Survoler</h2><div class="views" id="orbit"></div></section>
@@ -23,6 +34,7 @@
   </section>
   <details class="sub credits"><summary>Crédits</summary>Textures, ciel et modèles 3D : Poly Haven et ambientCG (CC0). Transat : <a href="https://poly.pizza/m/c3XvEeP10a-" target="_blank" rel="noopener">« Garden Lounger »</a> de Dave Edwards, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, rhabillé en teck.</details>
 </aside>
+<div class="stick" id="stick" role="img" aria-label="Manette : glisser pour marcher"><span></span></div>
 <p class="hint"><span id="hint"></span></p>
 <div id="fail"><p>La 3D ne peut pas s'afficher dans ce navigateur (WebGL indisponible). Essayez un autre navigateur ou un autre appareil.</p></div>
 <script type="module" src="/src/main.js"></script>
