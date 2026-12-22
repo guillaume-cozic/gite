@@ -13,6 +13,7 @@ export function openVersion(id, view) {
   if (id === 'classique') url.searchParams.delete('version');
   else url.searchParams.set('version', id);
   // Les vues propres au rooftop cocooning n'existent pas en classique : on revient au rooftop du même logement.
-  url.hash = id === 'classique' ? view.replace(/^(jacuzzi|bar)(?=[A-Z])/, 'roof') : view;
+  url.hash = id === 'classique' ? view.replace(/^(jacuzzi|bar|repas)(?=[A-Z])/, 'roof')
+    : view.replace(/^haut([A-Z])2$/, 'jacuzzi$1'); // la seconde chambre haute y laisse place au jacuzzi
   location.assign(url);
 }

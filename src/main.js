@@ -372,7 +372,7 @@ const WALK = [
   ...BUILDINGS.map((b) => ({ id: 'sejour' + b.id, name: 'Séjour ' + b.id, pos: anchors[b.id].sejour, look: anchors[b.id].look })),
   ...BUILDINGS.map((b) => ({ id: 'chambre' + b.id, name: 'Chambre ' + b.id, pos: anchors[b.id].chambre, look: south(anchors[b.id].chambre) })),
   ...BUILDINGS.filter((b) => anchors[b.id].chambre2).map((b) => ({ id: 'chambre2' + b.id, name: '2e chambre ' + b.id, pos: anchors[b.id].chambre2, look: anchors[b.id].look2 })),
-  ...BUILDINGS.filter((b) => anchors[b.id].haut1).flatMap((b) => [1, 2].map((n) => ({
+  ...BUILDINGS.filter((b) => anchors[b.id].haut1).flatMap((b) => [1, 2].filter((n) => anchors[b.id]['haut' + n]).map((n) => ({
     id: `haut${b.id}${n}`, name: `Chambre haute ${b.id}${n}`, pos: anchors[b.id]['haut' + n], look: south(anchors[b.id]['haut' + n]),
   }))),
 ];

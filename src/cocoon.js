@@ -195,7 +195,7 @@ function jacuzzi(t, M, u0, u1, v0, v1) {
     const [cu, cv] = i % 2 ? [a + 0.45, c + 0.45] : [b - 0.5, d - 0.45];
     t.ball(cu + Math.cos(q) * r * 0.3, 0.562, cv + Math.sin(q) * r * 0.27, s, 0.012, s, M.foam, { seg: 2, shadow: false });
   }
-  for (const v of [c + 0.35, (c + d) / 2 + 0.25]) t.ball(b - 0.02, top + 0.09, v, 0.16, 0.14, 0.34, M.linen); // repose-tête
+  for (const u of [a + 0.55, (a + b) / 2, b - 0.55]) t.ball(u, top + 0.09, c + 0.02, 0.34, 0.14, 0.16, M.linen); // repose-tête au nord : on regarde le lagon
   // Serviettes roulées, plateau et bougie sur l'estrade.
   for (const [dv, dy, m] of [[0, 0, M.white], [0.15, 0, M.teal], [0.075, 0.125, M.white]]) t.roll(u0 + 0.23, top + 0.07 + dy, v0 + 0.32 + dv, 0.14, 0.3, m);
   t.lantern(u0 + 0.22, v1 - 0.28, 0.34, top);
@@ -203,10 +203,11 @@ function jacuzzi(t, M, u0, u1, v0, v1) {
   t.block(u0 - 0.34, u0, 0.3, v0 + 0.15, v1 - 0.15);
 }
 
-// Terrasse des grandes unités (14,3 × 3 m), d'ouest en est : bar, salon autour du brasero, passage face à la porte
-// du couloir, jacuzzi, lit de repos. Le long des baies, une bande de 90 cm reste libre d'un bout à l'autre ; devant
+// Terrasse des grandes unités, en L (environ 64 m²). Côté lagon, d'ouest en est : bar, salon autour du brasero, passage
+// face à la porte du couloir, coin repas, lit de repos. Au nord-est, à la place d'une chambre (u > U) : le jacuzzi,
+// abrité du chemin par un claustra et des jardinières. Le long des baies, une bande de 90 cm reste libre d'un bout à l'autre ; devant
 // les lits, rien ne dépasse 75 cm hormis deux poteaux.
-export function grandTerrace(ctx, W, rail) {
+export function grandTerrace(ctx, W, U) {
   const { M } = ctx, t = tools(ctx);
   bar(t, M, 4.95, 6.85);
   for (const v of [5.25, 5.9, 6.55]) t.stool(2.2, v);
@@ -225,12 +226,26 @@ export function grandTerrace(ctx, W, rail) {
   t.lantern(6.05, 5.25, 0.5);
   t.lantern(6.25, 5.5, 0.32);
 
-  jacuzzi(t, M, 8.5, 11.2, 4.95, 6.98);
-  rail('u', 7.02, 8.45, 11.25, 1.05, 1.75); // garde-corps rehaussé : on se tient 60 cm plus haut sur l'estrade
-  for (const u of [8.45, 9.85, 11.25]) t.box(u - 0.025, u + 0.025, 0.96, 1.79, 7, 7.05, M.steel);
-  t.plant(7.95, 6.7, 0.95);
+  jacuzzi(t, M, 10.4, 13.7, 0.7, 3.3);
+  // Claustra côté chemin : poteaux et lames horizontales, sur toute la largeur ouverte.
+  for (let i = 0; i <= 3; i++) {
+    const u = U + 0.05 + (i * (W + 0.05 - U)) / 3;
+    t.box(u - 0.04, u + 0.04, 0, 2, -0.12, -0.04, M.wood);
+  }
+  for (let y = 0.08; y < 1.95; y += 0.16) t.box(U, W + 0.12, y, y + 0.12, -0.04, -0.01, M.woodLight);
+  t.block(U, W + 0.12, 2, -0.12, 0);
+  for (const u of [10.15, 12, 13.6]) F.planter(ctx.k, M, ctx.X(u), ctx.y0, ctx.Z(0.33), 1.4, ctx.o);
+  t.block(9.45, 14.3, 1, 0.08, 0.58);
+  t.plant(9.45, 1.1, 1.2);
+  t.lantern(9.35, 2.45, 0.5);
 
-  // Lit de repos à deux places, bas, devant la baie de la chambre 2 ; l'arrivée de l'escalier reste dégagée.
+  // Coin repas pour six, face au lagon.
+  F.dining(ctx.k, M, ctx.X(9.75), ctx.y0, ctx.Z(5.95), 1.8, 0.9, 'x', 6, ctx.o);
+  t.block(8.85, 10.65, 0.8, 5.02, 6.88); // table et chaises
+  t.lantern(9.75, 5.95, 0.3, 0.77);
+  t.plant(7.85, 6.7, 0.95);
+
+  // Lit de repos à deux places, bas, à côté du coin repas ; l'arrivée de l'escalier reste dégagée.
   t.box(11.75, 13.75, 0.06, 0.24, 5.65, 6.9, M.wood);
   t.box(11.78, 13.72, 0.24, 0.42, 5.68, 6.87, M.fabricOut);
   t.block(11.75, 13.75, 0.5, 5.65, 6.9);
@@ -256,6 +271,12 @@ export function grandTerrace(ctx, W, rail) {
   t.mast(W - 0.12, 6.98);
   t.garland([6.45, 2.36, d], [11.4, 2.42, 6.98], 0.3);
   t.garland([11.4, 2.42, 6.98], [W - 0.12, 2.42, 6.98], 0.2);
+  // Au-dessus du jacuzzi : trois guirlandes en éventail depuis le mur de l'étage.
+  t.mast(W - 0.12, 0.15);
+  t.mast(W - 0.12, 3.75);
+  t.garland([U + 0.02, 2.42, 0.4], [W - 0.12, 2.42, 0.15], 0.25);
+  t.garland([U + 0.02, 2.42, 3.75], [W - 0.12, 2.42, 0.15], 0.3);
+  t.garland([U + 0.02, 2.42, 3.75], [W - 0.12, 2.42, 3.75], 0.25);
 }
 
 // Terrasse des studios (6 × 3 m) : petit bar contre le claustra, banquette et table basse, guirlande.

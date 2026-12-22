@@ -199,30 +199,33 @@ export function building(k, M, cfg) {
     // et au centre un couloir qui dessert les deux chambres, le rooftop et la salle d'eau (une seule porte).
     // La baie de la chambre 1 est décalée vers le centre : devant elle le
     // rooftop reste libre, la cuisine d'extérieur est adossée à la partie pleine de la façade.
-    const E = 4, H2 = 2.6, c = W / 2;
+    // Version cocooning : la chambre 2 disparaît, l'étage s'arrête en U après la salle d'eau et le rooftop le contourne.
+    const E = 4, H2 = 2.6, c = W / 2, U = COCOONING ? c + 1.9 : W;
     top = ROOF + H2;
     lv = { y: ROOF, h: H2, o: R };
-    wall('u', 0.1, 0, W, 0.2, [win(1.1, 2.5), win(3.1, 4.9, 1.5, 2.1), win(c - 0.4, c + 0.4, 1.5, 2.1), win(W - 3.4, W - 1.6, 1.5, 2.1)]); // bandeaux hauts au-dessus des têtes de lit
-    wall('u', E - 0.1, 0, W, 0.2, [slider(2.9, 5.1), door(c - 0.45, c + 0.45, -1), slider(W - 5, W - 0.7)]);
+    wall('u', 0.1, 0, U, 0.2, [win(1.1, 2.5), win(3.1, 4.9, 1.5, 2.1), win(c - 0.4, c + 0.4, 1.5, 2.1), ...(COCOONING ? [] : [win(W - 3.4, W - 1.6, 1.5, 2.1)])]); // bandeaux hauts au-dessus des têtes de lit
+    wall('u', E - 0.1, 0, U, 0.2, [slider(2.9, 5.1), door(c - 0.45, c + 0.45, -1), ...(COCOONING ? [] : [slider(W - 5, W - 0.7)])]);
     wall('v', 0.1, 0.2, E - 0.2, 0.2);
-    wall('v', W - 0.1, 0.2, E - 0.2, 0.2);
+    wall('v', U - 0.1, 0.2, E - 0.2, 0.2, COCOONING ? [door(2.8, 3.6, -1)] : []); // cocooning : le couloir s'ouvre aussi côté jacuzzi
     // Bloc central de 3,4 m : couloir au sud (portes vers les deux chambres et vers le rooftop),
     // salle d'eau de 8 m² au nord (3,4 × 2,35 m).
     const h = 1.7; // demi-largeur intérieure du bloc central
     wall('v', c - h - 0.05, 0.2, E - 0.2, 0.1, [door(2.8, 3.6, -1)]);
-    wall('v', c + h + 0.05, 0.2, E - 0.2, 0.1, [door(2.8, 3.6)]);
+    if (!COCOONING) wall('v', c + h + 0.05, 0.2, E - 0.2, 0.1, [door(2.8, 3.6)]);
     wall('u', 2.6, c - h, c + h, 0.1, [door(c - 0.4, c + 0.4, -1)]);
     lv = { y: 0, h: H, o: {} };
-    S(0.2, W - 0.2, ROOF + 0.04, ROOF + 0.06, 0.2, E - 0.2, M.floor, { ...R, shadow: false });
+    S(0.2, U - 0.2, ROOF + 0.04, ROOF + 0.06, 0.2, E - 0.2, M.floor, { ...R, shadow: false });
     // Dalle haute, en débord au sud pour ombrager les baies des chambres (groupe « top »).
-    S(-over, W + over, ROOF + H2, ROOF + H2 + 0.2, -over, E + 1, M.concrete, { group: 'top' });
+    S(-over, U + over, ROOF + H2, ROOF + H2 + 0.2, -over, E + 1, M.concrete, { group: 'top' });
 
     const fy = roofY + 0.02;
     F.bed(k, M, X(4), fy, Z(1.3), 'S', 1.6, 2, R); // tête au nord, pieds vers le lagon, dans l'axe de la baie
     F.wardrobe(k, M, X(0.5), fy, Z(1.6), face('E'), 2.2, R);
     F.sofa(k, M, X(1.9), fy, Z(3.3), 'N', 1.2, undefined, R);
-    F.bed(k, M, X(W - 2.5), fy, Z(1.3), 'S', 1.6, 2, R);
-    F.wardrobe(k, M, X(c + h + 0.4), fy, Z(1.1), face('E'), 1.4, R);
+    if (!COCOONING) {
+      F.bed(k, M, X(W - 2.5), fy, Z(1.3), 'S', 1.6, 2, R);
+      F.wardrobe(k, M, X(c + h + 0.4), fy, Z(1.1), face('E'), 1.4, R);
+    }
     F.shower(k, M, X(c - h + 0.5), fy, Z(0.85), 'S', 0.9, 1.2, R);
     F.vanity(k, M, X(c + 0.9), fy, Z(0.45), 'S', 1.2, R);
     F.toilet(k, M, X(c + h - 0.4), fy, Z(1.9), face('W'), R);
@@ -231,13 +234,10 @@ export function building(k, M, cfg) {
     // la salle d'eau, bains de soleil bas devant la baie de la chambre 2. Rien de haut devant les lits.
     rail('u', D + 0.1, -0.1, W + 0.1);
     rail('v', -0.1, E, D + 0.1);
-    rail('v', W + 0.1, E, 4.2);
+    rail('v', W + 0.1, COCOONING ? 0 : E, 4.2);
     rail('v', W + 0.1, 5.3, D + 0.1);
     if (COCOONING) {
-      grandTerrace(terrace, W, (axis, at, a, b, y0, y1) => {
-        pane(axis, at, a, b, ROOF + y0, ROOF + y1, M.glassRail, 0.02, 0, { ...R, collide: true });
-        pane(axis, at, a, b, ROOF + y1, ROOF + y1 + 0.04, M.steel, 0.05, 0, R);
-      });
+      grandTerrace(terrace, W, U);
     } else {
       pergola(0.3, 2.7, E + 0.25, 6.8);
       F.outdoorKitchen(k, M, X(0.6), roofY, Z(5.5), face('E'), 2.6, R);
@@ -250,20 +250,22 @@ export function building(k, M, cfg) {
     room('Chambre haute 1', 0.2, c - h - 0.1, 0.2, E - 0.2, { roof: true, man: [1.5, 1.5] });
     room('Salle d\'eau', c - h, c + h, 0.2, 2.55, { roof: true });
     room('Couloir', c - h, c + h, 2.65, E - 0.2, { roof: true });
-    room('Chambre haute 2', c + h + 0.1, W - 0.2, 0.2, E - 0.2, { roof: true, man: [W - 4.3, 3.3] });
+    if (!COCOONING) room('Chambre haute 2', c + h + 0.1, W - 0.2, 0.2, E - 0.2, { roof: true, man: [W - 4.3, 3.3] });
     if (COCOONING) {
       room('Bar', 0, 2.75, E, D, { roof: true });
       room('Salon du rooftop', 2.75, 8.1, E, D, { roof: true, man: [7.1, 5.9] });
-      room('Jacuzzi et repos', 8.1, W, E, D, { roof: true });
+      room('Repas et repos', 8.1, W, E, D, { roof: true });
+      room('Jacuzzi', U, W, 0, E, { roof: true });
       // Points de vue propres à cette version : position, puis point regardé.
       anchors.roof = [X(7.15), L + ROOF + 1.8, Z(4.5)];
       anchors.spots = [
         { id: 'bar', name: 'Bar et salon', pos: [X(7.1), L + ROOF + 1.8, Z(6.1)], look: [X(2), L + ROOF + 0.9, Z(5.85)] },
-        { id: 'jacuzzi', name: 'Jacuzzi', pos: [X(7.2), L + ROOF + 1.8, Z(4.6)], look: [X(10.2), L + ROOF + 0.8, Z(6.2)] },
+        { id: 'jacuzzi', name: 'Jacuzzi', pos: [X(9.5), L + ROOF + 1.8, Z(4.5)], look: [X(12.3), L + ROOF + 0.6, Z(1.7)] },
+        { id: 'repas', name: 'Coin repas', pos: [X(13.6), L + ROOF + 1.8, Z(4.6)], look: [X(9.6), L + ROOF + 0.7, Z(6)] },
       ];
     } else room('Terrasse du rooftop', 0, W, E, D, { roof: true, man: [5, 6.2] });
     anchors.haut1 = [X(4.5), L + ROOF + 1.8, Z(3.2)]; // au pied du lit, face au vantail ouvert de la baie
-    anchors.haut2 = [X(W - 1.9), L + ROOF + 1.8, Z(3.1)];
+    if (!COCOONING) anchors.haut2 = [X(W - 1.9), L + ROOF + 1.8, Z(3.1)];
   } else {
     // Studio indépendant posé sur le toit, côté nord (6 × 4 m) : on y accède par l'escalier extérieur du pignon.
     // Pièce avec lit face au lagon, salle d'eau le long du mur mitoyen, kitchenette dehors sur la terrasse.
