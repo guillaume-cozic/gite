@@ -1,5 +1,5 @@
 import * as B from '@babylonjs/core';
-import { BUILDINGS, POOL, PARCEL, southH } from './config.js';
+import { BUILDINGS, POOL, PARCEL, STAIR_C, southH } from './config.js';
 import { Kit } from './kit.js';
 import { createMaterials } from './materials.js';
 import { buildLandscape } from './landscape.js';
@@ -321,7 +321,7 @@ const south = (p) => [p[0], p[1] - 0.25, p[2] + 10];
 const WALK = [
   { id: 'piscine', name: 'Bord de piscine', pos: [-2.2, 1.9, POOL.z0 - 1.2], look: [-1, 1.4, POOL.z0 + 8] },
   { id: 'arrivee', name: 'Arrivée', pos: [25.2, 3.9, -8.9], look: [10, 3.2, -8.5] },
-  { id: 'escC', name: 'Escalier C → piscine', pos: [-14.6, -0.2, 1.2], look: [-9, 0.3, 1.2] },
+  { id: 'escC', name: 'Escalier C → piscine', pos: [-14.6, -0.2, (STAIR_C.z0 + STAIR_C.z1) / 2], look: [-9, 0.3, (STAIR_C.z0 + STAIR_C.z1) / 2] },
   { id: 'escA', name: 'Escalier A → piscine', pos: [10.8, 3.8, 0.4], look: [7.5, 1.6, 3.6] },
   { id: 'chemin', name: 'Chemin du bas', pos: [5, southH(5) + 1.8, 13.2], look: [-12, 0.2, 9] },
   ...BUILDINGS.map((b) => ({ id: 'roof' + b.id, name: (anchors[b.id].studio ? 'Terrasse studio ' : 'Rooftop ') + b.id, pos: anchors[b.id].roof, look: south(anchors[b.id].roof) })),

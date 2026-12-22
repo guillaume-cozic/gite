@@ -1,4 +1,4 @@
-import { PLATFORMS as P, POOL, PARCEL, BUILDINGS, UNIT, ROAD, southH } from './config.js';
+import { PLATFORMS as P, POOL, PARCEL, BUILDINGS, UNIT, ROAD, STAIR_C, southH } from './config.js';
 import * as F from './furniture.js';
 
 // Aménagement de la parcelle : plateformes et soutènements, piscine, decks, desserte, parking, haies, jardin.
@@ -56,11 +56,15 @@ export function buildSite(k, M) {
   k.collider(pl.x0 - 0.1, pl.x0, -0.9, 1.4, pl.troughZ1, S);
   k.collider(pl.x1, pl.x1 + 0.1, -0.9, 1.4, pl.troughZ1, S);
 
-  // Bains de soleil et parasols de part et d'autre du bassin.
-  for (const x of [-7.45, 7.2]) {
-    F.transat(k, M, x, 0.05, pl.z0 + 1.4, 'S');
-    F.transat(k, M, x, 0.05, pl.z0 + 3.6, 'S');
-    F.parasol(k, M, x + (x < 0 ? -0.7 : 0.55), 0.05, pl.z0 + 2.5);
+  // Transats et parasols de part et d'autre du bassin : sur chaque plage latérale, deux transats côte à côte,
+  // tournés vers le lagon, et le parasol juste derrière les dossiers. Ils se tiennent au sud des plages, qui ne
+  // mènent nulle part : le passage depuis la plage nord reste libre.
+  for (const [a, b] of [[-8.5, pl.x0 - 0.35], [pl.x1 + 0.35, 8]]) {
+    const c = (a + b) / 2, d = Math.min(0.52, (b - a) / 2 - 0.39); // demi-écart ; au moins 10 cm jusqu'au bord du deck
+    const z = deckS - 1.65; // 80 cm entre les pieds et la haie de limite
+    F.transat(k, M, c - d, 0.05, z, 'S');
+    F.transat(k, M, c + d, 0.05, z, 'S');
+    F.parasol(k, M, c, 0.05, z - 1.5); // le socle (1 m de diamètre) passe à 15 cm des dossiers
   }
   // Terrasses de B1 et B2 : séparation et tables bistrot.
   k.slab(-0.1, 0.1, 0, 2, -0.2, Math.min(pl.z0 - 0.4, 2), M.plaster, { collide: true });
@@ -161,8 +165,9 @@ export function buildSite(k, M) {
   const post = (x, y, z) => k.tube([[x, y, z], [x, y + 0.9, z]], 0.02, M.steel);
 
   // Mur ouest (C ↔ piscine) : volée droite de 10 marches depuis le bord de la terrasse de C, entre deux
-  // jardinières en cascade ; elle arrive sur la plage nord du bassin.
-  const wx = P.milieu.x0, [ws0, ws1] = [0.5, 1.9];
+  // jardinières en cascade ; elle arrive sur la plage nord du bassin. Elle se tient au sud du pignon de C pour
+  // laisser le passage entre le côté du bâtiment et sa terrasse (voir STAIR_C).
+  const wx = P.milieu.x0, [ws0, ws1] = [STAIR_C.z0, STAIR_C.z1];
   for (let i = 0; i < 10; i++) {
     const xa = wx - 3 + i * 0.3, h = -2 + (i + 1) * 0.2;
     k.slab(xa, xa + 0.3, -2, h - 0.04, ws0, ws1, M.stone);

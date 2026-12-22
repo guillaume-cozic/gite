@@ -23,6 +23,11 @@ export const BUILDINGS = [
 // Bassin de 12 × 4,35 m, poussé au sud : le bac de débordement s'appuie contre le mur de soutènement du chemin du bas.
 export const POOL = { x0: -6, x1: 6, z0: 4.9, z1: 9.25, depth: 1.4, troughZ1: 10.1 };
 
+// Escalier entre la terrasse de C et la plage nord du bassin : volée perpendiculaire au mur de soutènement, de
+// z0 à z1. Elle est décalée au sud de la façade de C (z = -0,2) : entre le pignon et la première jardinière, un
+// passage de 1,60 m relie le côté du bâtiment à sa terrasse.
+export const STAIR_C = { z0: 2, z1: 3.4 };
+
 export const SEA_LEVEL = -48;
 export const SLOPE_X = 0.085; // pente moyenne le long de la parcelle (hypothèse)
 export const ROAD = { z0: 10.5, z1: 14.5, x0: -34, x1: 37 }; // chemins de sortie de 4 m, au nord et au sud
