@@ -9,6 +9,7 @@ import { buildSite } from './site.js';
 import { building } from './building.js';
 import { MOBILE, LIGHT, PROFILE, fallBackToLight } from './profile.js';
 import { touchControls } from './touch.js';
+import { VERSION, VERSIONS, openVersion } from './version.js';
 
 const canvas = document.getElementById('scene');
 
@@ -366,6 +367,7 @@ const WALK = [
   { id: 'escA', name: 'Escalier A → piscine', pos: [10.8, 3.8, 0.4], look: [7.5, 1.6, 3.6] },
   { id: 'chemin', name: 'Chemin du bas', pos: [5, southH(5) + 1.8, 13.2], look: [-12, 0.2, 9] },
   ...BUILDINGS.map((b) => ({ id: 'roof' + b.id, name: (anchors[b.id].studio ? 'Terrasse studio ' : 'Rooftop ') + b.id, pos: anchors[b.id].roof, look: south(anchors[b.id].roof) })),
+  ...BUILDINGS.flatMap((b) => (anchors[b.id].spots || []).map((s) => ({ ...s, id: s.id + b.id, name: `${s.name} ${b.id}` }))),
   ...BUILDINGS.filter((b) => anchors[b.id].studio).map((b) => ({ id: 'studio' + b.id, name: 'Studio sur ' + b.id, pos: anchors[b.id].studio, look: south(anchors[b.id].studio) })),
   ...BUILDINGS.map((b) => ({ id: 'sejour' + b.id, name: 'Séjour ' + b.id, pos: anchors[b.id].sejour, look: anchors[b.id].look })),
   ...BUILDINGS.map((b) => ({ id: 'chambre' + b.id, name: 'Chambre ' + b.id, pos: anchors[b.id].chambre, look: south(anchors[b.id].chambre) })),
@@ -378,10 +380,14 @@ const WALK = [
 // --- Interface ---
 const $ = (id) => document.getElementById(id);
 const buttons = [];
+let currentView = '';
 const press = (id) => buttons.forEach((b) => {
   const on = b.dataset.id === id;
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  if (on) $('menuName').textContent = b.textContent;
+  if (on) {
+    currentView = id;
+    $('menuName').textContent = b.textContent;
+  }
 });
 // Sur mobile, le panneau est un tiroir : fermé, il laisse tout l'écran à la visite.
 function openPanel(on) {
@@ -456,6 +462,15 @@ function addButtons(list, host, fn) {
     host.appendChild(b);
     buttons.push(b);
   }
+}
+for (const v of VERSIONS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = v.name;
+  b.dataset.version = v.id;
+  b.setAttribute('aria-pressed', v.id === VERSION ? 'true' : 'false');
+  b.addEventListener('click', () => { if (v.id !== VERSION) openVersion(v.id, currentView); });
+  $('version').appendChild(b);
 }
 addButtons(ORBIT, $('orbit'), goOrbit);
 addButtons(WALK, $('walk'), goWalk);

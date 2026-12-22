@@ -1,5 +1,6 @@
 import * as B from './babylon.js';
 import { rnd } from './config.js';
+import { COCOONING } from './version.js';
 import { PROFILE, isMinorImage } from './profile.js';
 
 // Matériaux physiques (PBR) : textures photographiques sous licence libre CC0 (Poly Haven, ambientCG),
@@ -189,6 +190,16 @@ export function createMaterials(scene) {
     lagoon: water('lagoon', '#128296', { rough: 0.06, level: 0.5, scale: 2400 }),
     ocean: water('ocean', '#256A96', { rough: 0.08, level: 0.6, scale: 900 }),
   };
+  if (COCOONING) {
+    // Rooftop cocooning (cocoon.js) : lueurs sans lumière réelle, et voilage visible des deux côtés, un peu
+    // éclairé par lui-même comme un tissu à contre-jour.
+    M.bulb = plain('bulb', '#FFE2A8', { emissive: '#FFC469', glow: 2.6 });
+    M.ember = plain('ember', '#5A1E0C', { emissive: '#FF5A1C', glow: 1.3 });
+    M.flame = plain('flame', '#FFB45A', { emissive: '#FF9A2E', glow: 2.4, alpha: 0.8 });
+    M.voile = plain('voile', '#FBF7EE', { rough: 1, emissive: '#6E6A60' });
+    M.voile.backFaceCulling = false;
+    M.voile.twoSidedLighting = true;
+  }
   // Nuances à grande échelle sur l'herbe et le gravier : une seconde texture, d'une période sans rapport avec la
   // première, casse la répétition que l'œil repère vite depuis le ciel.
   const nuance = (m, period, strength) => {

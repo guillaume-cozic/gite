@@ -1,5 +1,7 @@
 import { UNIT } from './config.js';
 import * as F from './furniture.js';
+import { COCOONING } from './version.js';
+import { grandTerrace, studioTerrace } from './cocoon.js';
 
 // Un bâtiment est décrit dans un repère local : u de 0 à width (ouest → est), v de 0 à 7 (nord → sud, vers le lagon).
 // Le pignon « escalier » est le côté u = width. mirror retourne le plan en u, sans rien changer d'autre.
@@ -189,6 +191,7 @@ export function building(k, M, cfg) {
     for (let u = a - 0.1; u <= b + 0.1; u += 0.28) S(u - 0.03, u + 0.03, ROOF + 2.5, ROOF + 2.6, c - 0.3, d + 0.3, M.wood, R);
   }
   const roofY = L + ROOF + 0.04;
+  const terrace = { k, M, X, Z, y0: roofY, o: R }; // repère des aménagements « cocooning » (cocoon.js)
   let top = ROOF; // point le plus haut du bâtiment, pour placer l'étiquette
 
   if (plan === 'grand') {
@@ -230,18 +233,35 @@ export function building(k, M, cfg) {
     rail('v', -0.1, E, D + 0.1);
     rail('v', W + 0.1, E, 4.2);
     rail('v', W + 0.1, 5.3, D + 0.1);
-    pergola(0.3, 2.7, E + 0.25, 6.8);
-    F.outdoorKitchen(k, M, X(0.6), roofY, Z(5.5), face('E'), 2.6, R);
-    F.dining(k, M, X(c + 1.45), roofY, Z(5.5), 1.8, 0.9, 'z', 6, R); // à côté de la porte du couloir, pas devant
-    F.lounger(k, M, X(W - 3.6), roofY, Z(5.7), 'S', R);
-    F.lounger(k, M, X(W - 2.4), roofY, Z(5.7), 'S', R);
+    if (COCOONING) {
+      grandTerrace(terrace, W, (axis, at, a, b, y0, y1) => {
+        pane(axis, at, a, b, ROOF + y0, ROOF + y1, M.glassRail, 0.02, 0, { ...R, collide: true });
+        pane(axis, at, a, b, ROOF + y1, ROOF + y1 + 0.04, M.steel, 0.05, 0, R);
+      });
+    } else {
+      pergola(0.3, 2.7, E + 0.25, 6.8);
+      F.outdoorKitchen(k, M, X(0.6), roofY, Z(5.5), face('E'), 2.6, R);
+      F.dining(k, M, X(c + 1.45), roofY, Z(5.5), 1.8, 0.9, 'z', 6, R); // à côté de la porte du couloir, pas devant
+      F.lounger(k, M, X(W - 3.6), roofY, Z(5.7), 'S', R);
+      F.lounger(k, M, X(W - 2.4), roofY, Z(5.7), 'S', R);
+    }
 
     anchors.roof = [X(4.5), L + ROOF + 1.8, Z(5.2)];
     room('Chambre haute 1', 0.2, c - h - 0.1, 0.2, E - 0.2, { roof: true, man: [1.5, 1.5] });
     room('Salle d\'eau', c - h, c + h, 0.2, 2.55, { roof: true });
     room('Couloir', c - h, c + h, 2.65, E - 0.2, { roof: true });
     room('Chambre haute 2', c + h + 0.1, W - 0.2, 0.2, E - 0.2, { roof: true, man: [W - 4.3, 3.3] });
-    room('Terrasse du rooftop', 0, W, E, D, { roof: true, man: [5, 6.2] });
+    if (COCOONING) {
+      room('Bar', 0, 2.75, E, D, { roof: true });
+      room('Salon du rooftop', 2.75, 8.1, E, D, { roof: true, man: [7.1, 5.9] });
+      room('Jacuzzi et repos', 8.1, W, E, D, { roof: true });
+      // Points de vue propres à cette version : position, puis point regardé.
+      anchors.roof = [X(7.15), L + ROOF + 1.8, Z(4.5)];
+      anchors.spots = [
+        { id: 'bar', name: 'Bar et salon', pos: [X(7.1), L + ROOF + 1.8, Z(6.1)], look: [X(2), L + ROOF + 0.9, Z(5.85)] },
+        { id: 'jacuzzi', name: 'Jacuzzi', pos: [X(7.2), L + ROOF + 1.8, Z(4.6)], look: [X(10.2), L + ROOF + 0.8, Z(6.2)] },
+      ];
+    } else room('Terrasse du rooftop', 0, W, E, D, { roof: true, man: [5, 6.2] });
     anchors.haut1 = [X(4.5), L + ROOF + 1.8, Z(3.2)]; // au pied du lit, face au vantail ouvert de la baie
     anchors.haut2 = [X(W - 1.9), L + ROOF + 1.8, Z(3.1)];
   } else {
@@ -274,15 +294,19 @@ export function building(k, M, cfg) {
     // Claustra bois entre les deux terrasses mitoyennes.
     S(0, 0.06, ROOF, ROOF + 1.8, E, D + 0.1, M.wood, { ...R, collide: true });
     pergola(0.3, 1.9, E + 0.25, 6.7);
-    F.kitchenette(k, M, X(0.45), roofY, Z(5.3), face('E'), 1.8, R);
-    F.bistro(k, M, X(2.2), roofY, Z(6.3), R);
-    F.lounger(k, M, X(4), roofY, Z(5.95), 'S', R); // un passage d'un mètre reste libre le long de la baie
-    F.lounger(k, M, X(5), roofY, Z(5.95), 'S', R);
+    if (COCOONING) studioTerrace(terrace, W);
+    else {
+      F.kitchenette(k, M, X(0.45), roofY, Z(5.3), face('E'), 1.8, R);
+      F.bistro(k, M, X(2.2), roofY, Z(6.3), R);
+      F.lounger(k, M, X(4), roofY, Z(5.95), 'S', R); // un passage d'un mètre reste libre le long de la baie
+      F.lounger(k, M, X(5), roofY, Z(5.95), 'S', R);
+    }
 
     room('Studio', 1.8, W - 0.2, 0.2, E - 0.2, { roof: true, man: [5.3, 3.3] });
     room('Salle d\'eau', 0.2, 1.7, 0.2, E - 0.2, { roof: true });
     room('Terrasse du studio', 0, W, E, D, { roof: true });
     anchors.roof = [X(5.4), L + ROOF + 1.8, Z(4.4)];
+    if (COCOONING) anchors.spots = [{ id: 'bar', name: 'Bar et salon', pos: [X(5.5), L + ROOF + 1.8, Z(4.5)], look: [X(1.8), L + ROOF + 0.8, Z(5.9)] }];
     anchors.studio = [X(4.6), L + ROOF + 1.8, Z(3.1)];
   }
 
