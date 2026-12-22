@@ -1,12 +1,13 @@
 import * as B from './babylon.js';
 import { GLTFFileLoader } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader.js';
-import { ASSETS, IMAGES } from './materials.js';
+import { ASSETS, IMAGES, REDUCED } from './materials.js';
+import { isMinorImage } from './profile.js';
 
-// La forme des modèles est commune aux deux versions ; seules leurs images changent sur mobile.
+// La forme des modèles est commune aux deux versions ; seules leurs images changent.
 B.SceneLoader.OnPluginActivatedObservable.add((loader) => {
   if (loader instanceof GLTFFileLoader) {
-    loader.preprocessUrlAsync = async (url) => (url.endsWith('.jpg') ? url.replace(ASSETS, IMAGES) : url);
+    loader.preprocessUrlAsync = async (url) => (url.endsWith('.jpg') ? url.replace(ASSETS, isMinorImage(url) ? REDUCED : IMAGES) : url);
   }
 });
 

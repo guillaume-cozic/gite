@@ -1,11 +1,12 @@
 import * as B from './babylon.js';
 import { rnd } from './config.js';
-import { PROFILE } from './profile.js';
+import { PROFILE, isMinorImage } from './profile.js';
 
 // Matériaux physiques (PBR) : textures photographiques sous licence libre CC0 (Poly Haven, ambientCG),
 // rangées dans public/assets/tex/<nom>/ : diff = couleur, nor = relief, arm = occlusion / rugosité / métal.
 export const ASSETS = import.meta.env.BASE_URL + 'assets/';
 export const IMAGES = import.meta.env.BASE_URL + PROFILE.assets; // mêmes chemins, images réduites sur mobile
+export const REDUCED = ASSETS + 'mobile/';
 
 // Les couleurs sont écrites comme à l'écran (sRGB) ; le moteur physique calcule en lumière linéaire.
 const hex = (h) => B.Color3.FromHexString(h).toLinearSpace();
@@ -43,7 +44,7 @@ function waterNormals(scene, size = 256) {
 
 export function createMaterials(scene) {
   const tex = (path, ang) => {
-    const t = new B.Texture(IMAGES + 'tex/' + path, scene);
+    const t = new B.Texture((isMinorImage(path) ? REDUCED : IMAGES) + 'tex/' + path, scene);
     t.anisotropicFilteringLevel = PROFILE.anisotropy;
     if (ang) t.wAng = ang;
     return t;

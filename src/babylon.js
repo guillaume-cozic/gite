@@ -23,6 +23,7 @@ export { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 export { Ray } from '@babylonjs/core/Culling/ray.js';
 export { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js';
+export { GeometryBufferRenderer } from '@babylonjs/core/Rendering/geometryBufferRenderer.js';
 export { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline.js';
 export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 

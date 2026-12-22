@@ -24,9 +24,11 @@ canvas.addEventListener('webglcontextlost', () =>
   showFailure('La carte graphique a interrompu l\'affichage 3D (contexte WebGL perdu). Rechargez la page.'));
 let engine;
 try {
-  // Mobile : le moteur ne garde pas de copie des images et des volumes pour reconstruire la scène après une coupure
-  // de la carte graphique ; la page propose alors de recharger.
-  engine = new B.Engine(canvas, true, { stencil: true, doNotHandleContextLost: MOBILE });
+  // Le moteur ne garde pas de copie des images et des volumes pour reconstruire la scène après une coupure de la
+  // carte graphique ; la page propose alors de recharger.
+  // Avec les effets, la scène est dessinée et lissée dans une image intermédiaire : lisser aussi le canevas, qui n'en
+  // reçoit que le résultat, coûterait de la mémoire pour rien.
+  engine = new B.Engine(canvas, !PROFILE.effects, { stencil: true, doNotHandleContextLost: true });
   if (MOBILE) engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PROFILE.pixelRatio));
 } catch (e) {
   document.getElementById('fail').style.display = 'flex';
@@ -270,6 +272,13 @@ const wanted = new URLSearchParams(location.search).get('effets');
 let ssao = null;
 if (PROFILE.effects && wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
   // Tampon de géométrie classique (true) : le mode « pré-passe » du moteur dérègle les étiquettes transparentes.
+  // Tampons au plus juste : la profondeur tient en un seul nombre, l'orientation en demi-précision (par défaut, le
+  // moteur réserve quatre nombres en pleine précision pour chacun).
+  const { DEPTH_TEXTURE_TYPE: depth, NORMAL_TEXTURE_TYPE: normal } = B.GeometryBufferRenderer;
+  scene.enableGeometryBufferRenderer(1, B.Constants.TEXTUREFORMAT_DEPTH16, {
+    [depth]: { textureType: B.Constants.TEXTURETYPE_FLOAT, textureFormat: B.Constants.TEXTUREFORMAT_R },
+    [normal]: { textureType: HALF, textureFormat: B.Constants.TEXTUREFORMAT_RGBA },
+  });
   ssao = new B.SSAO2RenderingPipeline('ssao', scene, { ssaoRatio: 0.5, blurRatio: 1 }, cameras, true, HALF);
   ssao.radius = 1.3;
   ssao.totalStrength = 1.15;
@@ -281,9 +290,11 @@ if (PROFILE.effects && wanted !== '0' && B.SSAO2RenderingPipeline.IsSupported) {
   ssao.textureSamples = 4;
 }
 // Sur mobile, les tons photographiques sont calculés directement par les matériaux, sans image intermédiaire.
+let pipe = null;
 if (PROFILE.effects) {
-  const pipe = new B.DefaultRenderingPipeline('rendu', true, scene, cameras);
-  pipe.samples = 4;
+  pipe = new B.DefaultRenderingPipeline('rendu', true, scene, cameras);
+  // Un seul lissage des contours : celui de l'occlusion ambiante, qui reçoit la scène en premier, ou à défaut celui-ci.
+  pipe.samples = ssao ? 1 : 4;
   pipe.fxaaEnabled = true;
   pipe.bloomEnabled = true;
   pipe.bloomThreshold = 0.9;
@@ -310,6 +321,7 @@ const dropSsao = () => {
   ssao.dispose(true); // détache l'effet des caméras et libère son tampon de géométrie
   scene.postProcessRenderPipelineManager.removePipeline('ssao'); // sinon le moteur interroge encore l'effet détruit
   ssao = null;
+  pipe.samples = 4; // le lissage des contours revient à l'effet suivant
 };
 if (ssao && wanted === null) {
   let slow = 0;
@@ -569,16 +581,14 @@ const propsReady = loadProps(scene, k.props, shadows, (m, group) => {
 });
 // Une fois tout envoyé à la carte graphique, la copie des volumes en mémoire vive ne sert plus qu'à arrêter le
 // marcheur : on la libère partout ailleurs. La géométrie est partagée par les copies d'un même modèle.
-if (PROFILE.freeGeometry) {
-  propsReady.then(() => scene.executeWhenReady(() => {
-    const kept = new Set(scene.meshes.filter((m) => m.checkCollisions).map((m) => m.geometry));
-    for (const g of new Set(scene.meshes.map((m) => m.geometry))) {
-      if (!g || kept.has(g)) continue;
-      // Pas g.clearCachedData() : il vide aussi les index, dont le moteur a besoin pour trier les pièces transparentes.
-      for (const kind of g.getVerticesDataKinds()) g.getVertexBuffer(kind)._buffer._data = null;
-    }
-  }));
-}
+propsReady.then(() => scene.executeWhenReady(() => {
+  const kept = new Set(scene.meshes.filter((m) => m.checkCollisions).map((m) => m.geometry));
+  for (const g of new Set(scene.meshes.map((m) => m.geometry))) {
+    if (!g || kept.has(g)) continue;
+    // Pas g.clearCachedData() : il vide aussi les index, dont le moteur a besoin pour trier les pièces transparentes.
+    for (const kind of g.getVerticesDataKinds()) g.getVertexBuffer(kind)._buffer._data = null;
+  }
+}));
 if (import.meta.env.DEV) window.__propsReady = propsReady;
 engine.runRenderLoop(() => scene.render());
 window.addEventListener('resize', () => {

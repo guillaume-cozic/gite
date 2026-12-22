@@ -37,7 +37,8 @@ export function createSky(scene) {
   vd.uvs = uvs;
   vd.applyToMesh(dome);
 
-  const tex = new B.Texture(IMAGES + 'sky/sky_8k.jpg', scene, !PROFILE.skyMipmaps);
+  // Sans versions réduites (mipmaps) : le ciel est toujours vu agrandi, elles ne serviraient jamais.
+  const tex = new B.Texture(IMAGES + 'sky/sky_8k.jpg', scene, true);
   tex.wrapU = B.Texture.WRAP_ADDRESSMODE;
   tex.wrapV = B.Texture.CLAMP_ADDRESSMODE;
   tex.anisotropicFilteringLevel = 4;
